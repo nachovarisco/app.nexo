@@ -1,0 +1,10 @@
+{
+  "name": "Gestión Nexo",
+  "short_name": "Nexo",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#223d30",
+  "lang": "es-AR",
+  "icons": []
+}

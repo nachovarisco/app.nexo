@@ -1,0 +1,40 @@
+.fleet-browser { margin:0 0 16px }
+.fleet-browser h2,.assigned-teams h2 { font-size:18px; color:var(--navy) }
+.fleet-slides { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; padding:12px 0 8px }
+.fleet-slide { display:flex; flex-direction:column; gap:12px; border:1px solid #d5e0d4; background:white; color:var(--navy); border-radius:16px; padding:17px; text-align:left; transition:background .15s,border-color .15s }
+.fleet-slide>span,.fleet-slide small { display:flex; width:100%; align-items:center; justify-content:space-between; gap:4px }
+.fleet-slide>span { font:700 16px Manrope,'Segoe UI',sans-serif; letter-spacing:-.4px }
+.fleet-slide b { font:700 15px 'Segoe UI',sans-serif; padding:4px 9px; border-radius:9px; color:#375333; background:var(--wash) }
+.fleet-slide .unit-art { width:100%; height:82px; margin:auto; color:#496a4a }
+.fleet-slide small { color:var(--leaf); font-weight:600; font-size:13px }
+.fleet-slide small span { font-size:19px; line-height:1; color:var(--rust) }
+.fleet-slide[aria-pressed=true],.assigned-teams button[aria-pressed=true] { border-color:var(--leaf); background:#eef5e8; box-shadow:inset 0 0 0 1px var(--leaf) }
+.fleet-slide[aria-pressed=true] b { background:var(--leaf); color:white }
+.fleet-slide:hover,.assigned-teams button:hover { border-color:var(--leaf) }
+.fleet-browser .actions { justify-content:space-between }
+.slide-controls { display:none }
+.assigned-line { display:block; font-weight:500 }
+.assigned-teams { margin:0 0 18px }
+.assigned-teams>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.assigned-teams button { border:1px solid #d5e0d4; background:white; padding:16px; border-radius:12px; text-align:left; color:var(--navy); overflow-wrap:anywhere }
+.assigned-teams strong { display:block; color:var(--leaf); margin-bottom:6px }
+.assigned-teams span { display:block; margin-top:5px; font-size:13px }
+.assigned-teams b { margin-right:5px }
+@container(max-width:850px){
+  .fleet-slides { gap:9px }
+  .fleet-slide { padding:12px }
+  .fleet-slide>span { font-size:14px }
+  .fleet-slide .unit-art { height:65px }
+}
+@container(max-width:690px){
+  .fleet-slides { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; scrollbar-color:#b7c9ae transparent }
+  .fleet-slide { flex:0 0 clamp(158px,46%,210px); scroll-snap-align:start }
+  .fleet-slide:focus-visible { outline-offset:-4px }
+  .slide-controls { display:flex; gap:6px }
+  .slide-controls button { background:white; color:var(--leaf); border:1px solid var(--line); border-radius:10px; width:40px; height:40px; font-size:24px }
+}
+@media(max-width:760px){
+  .assigned-teams>div { grid-template-columns:1fr; gap:8px }
+  .assigned-teams button { padding:12px }
+  .directory-assignment:has(.assigned-line+.assigned-line) { flex-direction:column }
+}

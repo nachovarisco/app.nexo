@@ -1,0 +1,22 @@
+.excel fieldset{border:0;padding:0;margin:0;min-width:0}
+.excel-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.excel-grid select{min-width:0;text-overflow:ellipsis}
+.excel input[type=file]{min-height:44px;padding:8px}
+.excel-map{margin:12px 0;padding:10px 14px;border-radius:10px;background:#f1f5fb}
+.excel-type{margin-bottom:18px;max-width:415px}
+.excel-filters{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;margin:16px 0 8px}
+.excel-filters button{border:1px solid #dbe3f1;border-radius:8px;color:#334960;background:white;padding:9px 12px;font-weight:600}
+.excel-filters button[aria-pressed=true]{border-color:#235fce;color:#154cbd;background:#eaf1ff}
+.excel-rows{max-height:33dvh;overflow:auto;overscroll-behavior:contain}
+.excel-row{display:grid;grid-template-columns:minmax(168px,1fr) auto 2fr;gap:14px;align-items:center;border-top:1px solid #e1e7f0;padding:10px 0}
+.excel-row>div{font-size:13px;color:#435671}
+.excel-row>div span{margin-right:8px;display:inline-block}
+.excel-row>div small{display:block;color:#81510d}
+.excel-confirm{padding-top:15px;margin-top:10px;border-top:1px solid #dee6f0}
+@media(max-width:680px){
+  .excel-row{grid-template-columns:1fr auto;gap:6px}
+  .excel-row>div{grid-column:1/-1}
+  .excel-rows{max-height:40dvh}
+  .excel-grid{grid-template-columns:1fr}
+  .excel-filters button{font-size:12px;padding:8px}
+}

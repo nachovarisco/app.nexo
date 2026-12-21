@@ -1,0 +1,63 @@
+:root {
+  --ink:#21352b; --navy:#223d30; --blue:#48683d; --orange:#c84d3b;
+  --muted:#63746a; --line:#dce5db; --paper:#f5f7f3; --leaf:#48683d;
+  --wash:#edf3e9; --rust:#b84131;
+  background:var(--paper);
+}
+body,.app-shell,.main-content { background:var(--paper); color:var(--ink) }
+body .brand { padding:10px 14px; justify-content:center; border-radius:13px; background:white; margin-bottom:20px }
+.brand img { display:block; width:100%; max-width:208px }
+.login-mark { display:block; width:min(100%,258px); margin:0 auto 28px }
+.panel.access { border-top:4px solid var(--rust); box-shadow:0 12px 42px #223d300b }
+.access h1 { margin:.25em 0 .5em; font-size:26px; letter-spacing:-.7px }
+.sidebar { background:var(--navy); padding-top:20px }
+.sidebar .workspace-switcher { background:#304d3e; border-color:#466051; margin-bottom:19px }
+.sidebar .company-avatar { color:#fff; background:#617f54 }
+.sidebar .company-copy span,.sidebar .nav-item { color:#d4e1d8 }
+.sidebar .nav-item:hover { background:#385747 }
+.sidebar .nav-item-active,.sidebar .nav-item-active:hover { background:#f2f6ec; color:#203c2c; box-shadow:inset 4px 0 #d8523e; font-weight:700 }
+.sidebar .nav-badge { color:#fff; background:#b94230 }
+.topbar { border-color:var(--line) }
+.breadcrumb strong,.page-heading h1,.info h2,.panel h2,.panel-kicker,.eyebrow,.metric-content strong { color:var(--navy) }
+.page-heading h1 { letter-spacing:-.8px }
+.eyebrow,.panel-kicker { color:#5b7452; font-weight:700; letter-spacing:1.25px }
+.metric-grid .metric-icon { color:var(--leaf); background:var(--wash) }
+.metric-grid .metric-icon.orange { color:var(--rust); background:#fdf0ed }
+.metric-grid .metric-card:hover,.panel.info { border-color:#d5e1d4 }
+.info dd { color:#213e30 }
+button.primary-button,.fleet-types button[aria-pressed=true],.excel button[aria-pressed=true] { background:var(--leaf); color:white; box-shadow:none }
+button.primary-button:hover { background:#375831 }
+button.card-open,button.card-open:hover { background:var(--rust) }
+button.secondary-button,.fleet-types button:hover,.fleet-types span,.directory-group h2 span,.notice { background:var(--wash); color:#39573c }
+button.text-button,.directory-docs,.directory-controls select,.access a,.directory-item:hover,.directory-item:focus-visible { color:#3b6238 }
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible { outline-color:#729963 }
+input[type=checkbox] { accent-color:var(--leaf) }
+input:not([type=checkbox],[type=range]),select,textarea,.directory-group,.fleet-types,.directory-item,.info .line { border-color:var(--line) }
+.directory-head,.directory-item:hover,.directory-item:focus-visible { background:#f1f6ef }
+.directory-head,.directory-item,.directory-controls,.directory-assignment,.fleet-types button { color:#455d50 }
+.directory-group h2,.directory-id strong { color:var(--navy) }
+.directory-group h2 { background:#fbfcfa }
+.directory-group h2:before { content:''; width:4px; height:17px; border-radius:2px; background:#ce503f }
+.directory-item small,.info dt,.metric-content small,.metric-content span,.setup-copy small,.fields label,p { color:#5a6b60 }
+.directory-item .directory-pending { color:#92530b }
+.directory-arrow { color:#6a846a }
+.card-studio { display:grid; grid-template-columns:minmax(0,1.16fr) minmax(0,1fr); align-items:start; gap:24px }
+.card-sheet { padding:12px; background:#e6ede2; border-radius:15px; display:grid; justify-items:center; position:sticky; top:0; max-height:73dvh; overflow:auto }
+.card-sheet img { display:block; width:100%; height:auto; border-radius:9px; box-shadow:0 3px 10px #1e382514 }
+.card-tools { min-width:0 }
+.card-tools p { margin:0 0 14px }
+.card-tools h3 { font-size:15px; margin:16px 0 6px }
+.card-tools details { border-top:1px solid var(--line); padding:4px 0 }
+.card-tools summary { padding:10px 0; font-size:14px; color:var(--navy) }
+.card-tools details[open]>summary { margin-bottom:0 }
+.card-tools .check { font-weight:500; color:#415846 }
+.card-tools [role=status] { color:#38562f; font-weight:600 }
+.card-buttons { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 8px }
+.card-buttons button { flex:1 1 130px; min-height:44px; padding-inline:9px; text-align:center }
+@media(max-width:760px) {
+  .card-studio { grid-template-columns:1fr; gap:14px }
+  .card-sheet { position:static; padding:6px; max-height:none }
+  .card-sheet img { max-width:410px }
+  .card-tools p { font-size:13px }
+  .card-buttons button { flex-basis:108px }
+}
