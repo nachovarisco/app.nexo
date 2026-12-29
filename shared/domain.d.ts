@@ -40,8 +40,27 @@ export type Vehicle = {
     notes?: string;
 };
 export type PersonOrUnit = Driver | Vehicle;
+export type CompanyOwner = {
+    id: string;
+    company_name: string;
+};
+export type DocumentOwner = PersonOrUnit | CompanyOwner;
+export type DocumentKind = Kind | 'company';
+export type Category = {
+    id: string;
+    name: string;
+};
+export declare const tourNames: readonly ['welcome', 'drivers', 'fleet', 'documents', 'services', 'addDriver', 'addVehicle', 'addDocument', 'renew', 'company', 'filters', 'card', 'correct', 'remove'];
+export type TourName = typeof tourNames[number];
+export type Progress = {
+    tour: TourName;
+    step: number;
+    state: 'paused' | 'done' | 'skipped';
+};
+export declare function categoryName(value: unknown): string;
+export declare function progressFields(b: Fields): Progress;
 export type Team = {
-    slot?: 1 | 2;
+    slot?: number;
     driver_id: string;
     vehicle_id: string;
     trailer_id: string | null;
@@ -56,8 +75,9 @@ export type Attachment = {
 };
 export type RecordDoc = {
     id: string;
-    owner_type: Kind;
+    owner_type: DocumentKind;
     owner_id: string;
+    category_id?: string | null;
     name: string;
     document_type: string;
     document_number: string | null;
@@ -70,8 +90,22 @@ export type RecordDoc = {
     created_at: string;
     action?: string;
 };
+export type Service = {
+    id: string;
+    vehicle_id: string;
+    service_date: string;
+    approx_km: number | null;
+    work_done: string | null;
+    work_pending: string | null;
+    created_at: string;
+    revision: number;
+};
 export type Workspace = {
+    company?: CompanyOwner;
+    categories?: Category[];
+    progress?: Progress[];
     needsMigration?: boolean;
+    services?: Service[];
     drivers: Driver[];
     vehicles: Vehicle[];
     assignments: Team[];
@@ -83,6 +117,13 @@ export declare const maxTotal: number;
 export declare const formats: Record<string, RegExp>;
 export declare function checkFile(file: Attachment, bytes: Uint8Array): void;
 export declare function field(input: unknown, max?: number): string | null;
+export declare function serviceFields(b: Fields): {
+    vehicle_id: string;
+    service_date: string;
+    approx_km: number | null;
+    work_done: string | null;
+    work_pending: string | null;
+};
 export declare function documentFields(b: Fields): {
     name: string;
     document_type: string;
@@ -132,13 +173,15 @@ export declare function ownerFields(kind: Kind, b: Fields): {
     holder: string | null;
 };
 export declare function kindOf(o: PersonOrUnit): Kind;
-export declare function label(o: PersonOrUnit): string;
+export declare function kindOf(o: DocumentOwner): DocumentKind;
+export declare function documentOwners(data: Workspace): DocumentOwner[];
+export declare function label(o: DocumentOwner): string;
 export declare function currentDocs(docs: RecordDoc[]): RecordDoc[];
 export declare function todayAR(): string;
 export declare function expiry(d: RecordDoc, today?: string): "Fecha pendiente" | "Próximo a vencer" | "Revisar fecha" | "Sin vencimiento" | "Vence hoy" | "Vencido" | "Vigente";
 export declare const day: (date?: string | null) => string;
 export declare const normalize: (s: string) => string;
-export declare function attachedTo(doc: RecordDoc, o: PersonOrUnit): boolean;
+export declare function attachedTo(doc: RecordDoc, o: DocumentOwner): boolean;
 export declare function activeTeams(data: Workspace, o: PersonOrUnit): Team[];
 export declare function teamFor(data: Workspace, o: PersonOrUnit): Team | undefined;
 export declare function teamMembers(data: Workspace, t: Team): PersonOrUnit[];

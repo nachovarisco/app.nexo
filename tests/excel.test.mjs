@@ -19,7 +19,7 @@ test('planillas de choferes · detección, fechas, nombres y reimportación',()=
   assert.equal(person.last_name,'PRUEBA')
   assert.equal(person.notes,'a;b')
   assert.equal(person.hired_on,'2024-11-23')
-  assert.equal(person.status,'pending')
+  assert.equal(person.status,'available')
   assert.equal(rows[0].row,3)
   assert.deepEqual(plan('driver',text,[{...person,id:'X'}]).map(r=>r.state),['same','same'])
   assert.ok(plan('driver','DNI,Chofer\n99999999,TEST PRUEBA')[0].manual)
@@ -61,6 +61,13 @@ test('plantillas y manejo de archivos corruptos, ajenos o vacíos',async()=>{
     const read=zipReader(bytes)
     assert.match(await read('xl/workbook.xml'),/Choferes|Flota/)
     assert.match(await read('xl/worksheets/sheet1.xml'),kind==='driver'?/DNI/:/Tipo de unidad/)
+    const xml=await read('xl/worksheets/sheet1.xml')
+    const headers=Array.from(xml.matchAll(/<t>(.*?)<\/t>/g),m=>m[1])
+    assert.deepEqual(headers,kind==='driver'?['DNI','Nombre','Apellido']:['Patente','Tipo de unidad'])
+    const data=kind==='driver'?'99999999;TEST;TEST':'ZZZ999;Tractor'
+    assert.equal(plan(kind,headers.join(';')+'\n'+data)[0].values.status,'available')
+    const full=zipReader(await (await template(kind,true)).arrayBuffer())
+    assert.match(await full('xl/worksheets/sheet1.xml'),/Observaciones/)
     const b=new Uint8Array(bytes)
     b[100]^=1
     await assert.rejects(zipReader(bytes)('[Content_Types].xml'))

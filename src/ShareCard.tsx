@@ -11,16 +11,19 @@ function usePreview(blocks:Block[]){
   const [image,setImage]=useState<Preview>()
   const [error,report]=useState('')
   useEffect(()=>{
-    let live=true,url=''
+    let live=true
     report('')
-    if(blocks.length)renderCard(blocks).then(blob=>{
+    if(!blocks.length){setImage(undefined);return}
+    // Agrupar pulsaciones rápidas sin desmontar la vista previa.
+    const timer=window.setTimeout(()=>renderCard(blocks).then(blob=>{
       if(!live)return
-      url=URL.createObjectURL(blob)
+      const url=URL.createObjectURL(blob)
       setImage({key,url,file:new File([blob],'Ficha-Nexo.png',{type:'image/png'})})
-    }).catch(e=>{if(live)report(message(e))})
-    return ()=>{live=false;if(url)URL.revokeObjectURL(url)}
+    }).catch(e=>{if(live)report(message(e))}),80)
+    return ()=>{live=false;window.clearTimeout(timer)}
   },[key])
-  return {image:image?.key===key?image:undefined,error}
+  useEffect(()=>()=>{if(image)URL.revokeObjectURL(image.url)},[image])
+  return {preview:image,image:image?.key===key?image:undefined,error,pending:!!blocks.length&&image?.key!==key&&!error}
 }
 
 export function ShareCard({members,close}:{members:PersonOrUnit[];close:()=>void}){
@@ -28,9 +31,9 @@ export function ShareCard({members,close}:{members:PersonOrUnit[];close:()=>void
   const [hidden,setHidden]=useState(()=>new Set(blocks.flatMap((b,i)=>b.rows.filter(f=>f.private).map(f=>i+f.name))))
   const [destination,setDestination]=useState(''),[notice,show]=useState('')
   const visible=selectedBlocks(blocks,hidden,destination)
-  const {image,error}=usePreview(visible)
+  const {image,preview,error,pending}=usePreview(visible)
   const text=cardText(visible)
-  const canShare=!!image&&typeof navigator!=='undefined'&&navigator.canShare?.({files:[image.file]})
+  const [supportsFiles]=useState(()=>typeof navigator!=='undefined'&&!!navigator.canShare?.({files:[new File([''],'Ficha-Nexo.png',{type:'image/png'})]}))
   async function copy(){
     if(!image)return
     try{
@@ -40,8 +43,8 @@ export function ShareCard({members,close}:{members:PersonOrUnit[];close:()=>void
   }
   return <Dialog wide title="Tarjeta del equipo" close={close}>
     <div className="card-studio">
-      <div className="card-sheet">
-        {image?<img alt={text} src={image.url}/>:<p>{error||(text?'Preparando imagen…':'Elegí al menos un dato para la tarjeta.')}</p>}
+      <div className="card-sheet" aria-busy={pending}>
+        {preview&&!error&&text?<img alt={image?text:"Actualizando imagen"} src={preview.url}/>:<p>{error||(pending?'Actualizando imagen…':'Elegí al menos un dato para la tarjeta.')}</p>}
       </div>
       <section className="card-tools">
         <p>Revisá la imagen antes de enviarla. Solo incluye los datos seleccionados.</p>
@@ -50,7 +53,8 @@ export function ShareCard({members,close}:{members:PersonOrUnit[];close:()=>void
         <div className="card-buttons">
           <button className="primary-button" disabled={!image} onClick={copy}>Copiar imagen</button>
           <button className="secondary-button" disabled={!image} onClick={()=>image&&saveFile(image.file,image.file.name)}>Descargar PNG</button>
-          {canShare&&<button className="secondary-button" onClick={async()=>{
+          {supportsFiles&&<button className="secondary-button" disabled={!image} onClick={async()=>{
+            if(!image)return
             try{await navigator.share({files:[image.file]})}
             catch(e){if(!(e instanceof Error&&e.name==='AbortError'))show('No se pudo compartir. Descargá la imagen.')}
           }}>Compartir imagen</button>}

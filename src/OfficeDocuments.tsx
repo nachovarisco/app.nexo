@@ -5,9 +5,9 @@ import {useSpace,SaveForm} from './controls'
 import {supabase} from './utils/supabase'
 
 export function ImportArchive(){
-  const {office,admin,refresh,load,file}=useSpace()
+  const {office,admin,refresh,load,file,save}=useSpace()
   const [result,set]=useState('')
-  if(!office || !admin || !['localhost','127.0.0.1'].includes(location.hostname)) return null
+  if(!office || office.role!=='admin' || !admin || !['localhost','127.0.0.1'].includes(location.hostname)) return null
   const o=office
   async function copy(){
     set('Comprobando la empresa…')
@@ -16,7 +16,7 @@ export function ImportArchive(){
     const pc=access(null)
     try{
       const summary=await importArchive(session.company.id,await pc.load(),pc.file,{
-        ...o,load,readFile:file,
+        ...o,load,readFile:file,createCategory:name=>save('categories',{name}),
         async linkLegacy(id,previous){
           const {error}=await supabase!.rpc('nexo_link_legacy',{company:o.company,document_id:id,prior_id:previous})
           if(error)throw Error('No se pudo recuperar el historial de un documento previo.')

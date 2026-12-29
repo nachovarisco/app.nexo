@@ -20,3 +20,19 @@
   .excel-grid{grid-template-columns:1fr}
   .excel-filters button{font-size:12px;padding:8px}
 }
+
+.excel-start { padding:18px; background:var(--paper); border-radius:12px; margin-bottom:18px }
+.excel-start h3 { font-size:16px }
+.excel-start .actions { gap:8px 18px }
+.excel-example { display:flex; max-width:520px; border:1px solid var(--line); border-radius:6px; overflow:hidden }
+.excel-example b { flex:1; background:white; color:var(--navy); padding:9px; font-size:13px }
+.excel-example b+b { border-left:1px solid var(--line) }
+.excel-map { background:var(--wash); color:var(--navy) }
+.excel-row { overflow-wrap:anywhere }
+.excel-grid input[type=file] { overflow:hidden; text-overflow:ellipsis }
+
+@media(max-width:600px){
+  .excel-start .actions { display:grid; gap:4px }
+  .excel-start .actions button { width:100%; text-align:center }
+  .excel-start { padding:14px }
+}

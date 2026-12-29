@@ -13,14 +13,36 @@ export type Vehicle = {
   year?:string; bodywork?:string; chassis?:string; engine?:string; axles?:string; capacity?:string; holder?:string; notes?:string
 }
 export type PersonOrUnit = Driver | Vehicle
-export type Team = {slot?:1|2; driver_id:string; vehicle_id:string; trailer_id:string|null; started_at:string|null; ended_at:string|null}
+export type CompanyOwner={id:string;company_name:string}
+export type DocumentOwner=PersonOrUnit|CompanyOwner
+export type DocumentKind=Kind|'company'
+export type Category={id:string;name:string}
+export const tourNames=['welcome','drivers','fleet','documents','services','addDriver','addVehicle','addDocument','renew','company','filters','card','correct','remove'] as const
+export type TourName=typeof tourNames[number]
+export type Progress={tour:TourName;step:number;state:'paused'|'done'|'skipped'}
+export function categoryName(value:unknown){
+  const name=field(value,60)?.replace(/\s+/g,' ')
+  if(!name)throw Error('Escribí un nombre para la categoría.')
+  return name
+}
+export function progressFields(b:Fields):Progress{
+  const {tour,step,state}=b
+  if(!tourNames.includes(tour as TourName)||typeof step!=='number'||!Number.isInteger(step)||step<0||step>100||
+    (state!=='paused'&&state!=='done'&&state!=='skipped')) throw Error('Revisá el paso del recorrido.')
+  return {tour:tour as TourName,step,state}
+}
+export type Team = {slot?:number; driver_id:string; vehicle_id:string; trailer_id:string|null; started_at:string|null; ended_at:string|null}
 export type Attachment = {id:string; name:string; mime:string; size:number}
 export type RecordDoc = {
-  id:string; owner_type:Kind; owner_id:string; name:string; document_type:string; document_number:string|null
+  id:string; owner_type:DocumentKind; owner_id:string; category_id?:string|null; name:string; document_type:string; document_number:string|null
   issue_date:string|null; expiry_date:string|null; no_expiry:boolean|number; notes:string|null
   files:Attachment[]; previous_id:string|null; created_at:string; action?:string
 }
-export type Workspace = {needsMigration?:boolean; drivers:Driver[]; vehicles:Vehicle[]; assignments:Team[]; documents:RecordDoc[]}
+export type Service = {
+  id:string; vehicle_id:string; service_date:string; approx_km:number|null
+  work_done:string|null; work_pending:string|null; created_at:string; revision:number
+}
+export type Workspace = {company?:CompanyOwner;categories?:Category[];progress?:Progress[];needsMigration?:boolean; services?:Service[]; drivers:Driver[]; vehicles:Vehicle[]; assignments:Team[]; documents:RecordDoc[]}
 export type Fields = Record<string,unknown>
 export const maxFile = 10 * 1024 * 1024
 export const maxTotal = 30 * 1024 * 1024
@@ -51,6 +73,16 @@ function date(input:unknown) {
     new Date(value).toISOString().slice(0,10)!==value) throw Error('Fecha inválida. Revisá el día, mes y año.')
   return value
 }
+export function serviceFields(b:Fields) {
+  const vehicle_id=field(b.vehicle_id),service_date=date(b.service_date)
+  if(!vehicle_id) throw Error('Elegí la unidad.')
+  if(!service_date || service_date>todayAR()) throw Error('Ingresá la fecha del service, hasta hoy inclusive.')
+  const km=typeof b.approx_km==='number'?String(b.approx_km):field(b.approx_km)
+  if(km && !/^\d{1,9}$/.test(km)) throw Error('Ingresá los km en números enteros, sin puntos ni comas.')
+  const work_done=field(b.work_done,1500),work_pending=field(b.work_pending,1500)
+  if(!work_done && !work_pending) throw Error('Anotá qué se hizo o qué quedó pendiente.')
+  return {vehicle_id,service_date,approx_km:km?Number(km):null,work_done,work_pending}
+}
 export function documentFields(b:Fields) {
   const name=field(b.name), document_type=field(b.document_type)
   if(!name || !document_type) throw Error('Completá el nombre y el tipo del documento.')
@@ -72,7 +104,7 @@ export function ownerFields(kind:Kind,b:Fields) {
     if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Error('Revisá el correo.')
     const birth_date=date(b.birth_date),hired_on=date(b.hired_on)
     if(birth_date && hired_on && hired_on<birth_date) throw Error('Revisá la fecha de ingreso.')
-    return {first_name,last_name,dni,phone:field(b.phone),status:b.status==='inactive'?'inactive':b.status==='pending'?'pending':'available',
+    return {first_name,last_name,dni,phone:field(b.phone),status:b.status==='inactive'?'inactive':'available',
       cuil,email,address:field(b.address,250),emergency:field(b.emergency),birth_date,hired_on,notes}
   }
   const plate=field(b.plate)?.replace(/[\s-]/g,'').toUpperCase() || null
@@ -82,11 +114,17 @@ export function ownerFields(kind:Kind,b:Fields) {
   if(!type || !Object.hasOwn(vehicleTypes,type)) throw Error('Elegí un tipo de unidad.')
   if(year && !/^(19|20)\d\d$/.test(year)) throw Error('Ingresá el año de cuatro cifras.')
   if(axles && !/^[1-9]\d?$/.test(axles)) throw Error('Revisá la cantidad de ejes.')
-  return {...(b.status==='pending'||b.status==='available'?{status:b.status}:{}),plate,internal_number,type,brand:field(b.brand),model:field(b.model),year,axles,notes,
+  return {...(b.status==='available'||b.status==='pending'?{status:'available'}:{}),plate,internal_number,type,brand:field(b.brand),model:field(b.model),year,axles,notes,
     bodywork:field(b.bodywork),chassis:field(b.chassis),engine:field(b.engine),capacity:field(b.capacity),holder:field(b.holder)}
 }
-export function kindOf(o:PersonOrUnit):Kind {return 'first_name' in o?'driver':'vehicle'}
-export function label(o:PersonOrUnit) {
+export function kindOf(o:PersonOrUnit):Kind
+export function kindOf(o:DocumentOwner):DocumentKind
+export function kindOf(o:DocumentOwner):DocumentKind {return 'company_name' in o?'company':'first_name' in o?'driver':'vehicle'}
+export function documentOwners(data:Workspace):DocumentOwner[]{
+  return [...(data.company?[data.company]:[]),...data.drivers,...data.vehicles]
+}
+export function label(o:DocumentOwner) {
+  if('company_name' in o)return 'Empresa · '+o.company_name
   return 'first_name' in o ? o.first_name+' '+o.last_name :
     [vehicleTypes[o.type],o.plate,o.internal_number && 'Int. '+o.internal_number].filter(Boolean).join(' · ')
 }
@@ -106,7 +144,7 @@ export function expiry(d:RecordDoc, today=todayAR()) {
 }
 export const day=(date?:string|null)=>date?.slice(0,10).split('-').reverse().join('/') || '—'
 export const normalize=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\s.-]/g,'')
-export function attachedTo(doc:RecordDoc,o:PersonOrUnit){
+export function attachedTo(doc:RecordDoc,o:DocumentOwner){
   return doc.owner_type===kindOf(o) && doc.owner_id===o.id
 }
 export function activeTeams(data:Workspace,o:PersonOrUnit){

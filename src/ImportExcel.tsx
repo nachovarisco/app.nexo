@@ -3,7 +3,7 @@ import {Dialog,message,useSpace} from './controls'
 import {saveFile} from './attachments'
 import {columns,detect,mappingError,planRows,type Mapping,type Planned} from './utils/importRows'
 import {readWorkbook,type Sheet,invalidCell} from './utils/workbook'
-import {template} from './utils/templates'
+import {essentialKeys,template} from './utils/templates'
 import {vehicleTypes,type Kind,type UnitType,type Workspace} from '../shared/domain'
 import './importExcel.css'
 
@@ -18,7 +18,7 @@ export function ImportExcel({kind}:{kind:Kind}){
 }
 function Upload({kind,close}:{kind:Kind;close:()=>void}){
   const {data,load,save,refresh,admin}=useSpace()
-  const [sheets,setSheets]=useState<Sheet[]>([]),[index,setIndex]=useState(0)
+  const [fileName,setFileName]=useState(''),[sheets,setSheets]=useState<Sheet[]>([]),[index,setIndex]=useState(0)
   const [header,setHeader]=useState(0),[mapping,setMapping]=useState<Mapping>({})
   const [defaultType,setDefault]=useState(''),[busy,setBusy]=useState(false)
   const [error,setError]=useState(''),[notice,setNotice]=useState('')
@@ -46,9 +46,15 @@ function Upload({kind,close}:{kind:Kind;close:()=>void}){
       if(!book.length)throw Error('La planilla está vacía.')
       const scores=book.map(s=>detect(kind,s).score)
       const i=scores.indexOf(Math.max(...scores))
-      setSheets(book);choose(book[i],i)
+      setFileName(file.name);setSheets(book);choose(book[i],i)
     }catch(e){setError(message(e));setNotice('')}
     finally{setBusy(false)}
+  }
+  async function download(complete:boolean){
+    try{
+      const name=(driver?'Choferes':'Flota')+(complete?'-completa':'-simple')+'.xlsx'
+      saveFile(await template(kind,complete),name)
+    }catch(e){setError(message(e))}
   }
   function assign(key:string,index:number){
     const next={...mapping}
@@ -89,30 +95,37 @@ function Upload({kind,close}:{kind:Kind;close:()=>void}){
   return <Dialog wide title={driver?'Importar choferes':'Importar flota'} close={()=>{if(!busy)close()}}>
     <div className="excel">
       {done?<><p className="notice" role="status">{notice}</p>
-        <p>Las altas nuevas quedan pendientes de confirmar. Conservamos los documentos y las asignaciones existentes.</p>
+        <p>Las fichas ya están disponibles. Se conservan los documentos y las asignaciones existentes.</p>
         <button className="primary-button" onClick={close}>Volver al listado</button></>:<>
-      <div className="line"><p>{driver?'Usá DNI, nombre y apellido para las altas.':'Una fila por patente. Para las altas indicá el tipo de unidad.'}<br/>
-        <small>Excel .xlsx o CSV · Hasta 5 MB y 2.500 filas de datos. Se leen las filas visibles.</small></p>
-        <button className="text-button" disabled={busy} onClick={async()=>{
-          try{saveFile(await template(kind),driver?'Choferes.xlsx':'Flota.xlsx')}catch(e){setError(message(e))}
-        }}>Descargar plantilla .xlsx</button></div>
+      {!sheet&&<section className="excel-start">
+        <h3>1. Completá una fila por {driver?'chofer':'unidad'}</h3>
+        <p>Usá estos títulos en la primera fila o descargá la plantilla lista para completar.</p>
+        <div className="excel-example">{essentialKeys[kind].map(key=><b key={key}>{fields[key]}</b>)}</div>
+        <p>{driver?'DNI de 7 u 8 dígitos, sin puntos.':'Elegí Chasis, Tractor, Semirremolque, Acoplado u Otro en la lista de Excel.'}</p>
+        <div className="actions">
+          <button className="primary-button" disabled={busy} onClick={()=>download(false)}>Descargar plantilla simple .xlsx</button>
+          <button className="text-button" disabled={busy} onClick={()=>download(true)}>Plantilla con todos los campos</button>
+        </div>
+      </section>}
       <fieldset disabled={busy}>
         <div className="excel-grid">
-          <label>Archivo<input type="file" accept=".xlsx,.csv" onChange={e=>{
+          <label>{sheet?'Cambiar archivo · '+fileName:'2. Subí tu planilla para revisarla'}<input type="file" accept=".xlsx,.csv" onChange={e=>{
             const file=e.target.files?.[0]
             if(file)void openFile(file)
+            e.target.value=''
           }}/></label>
-          {sheet&&<>
-            <label>Hoja<select value={index} onChange={e=>choose(sheets[+e.target.value],+e.target.value)}>
-              {sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}</select></label>
+        </div>
+        {!sheet&&<small>Excel .xlsx o CSV · Hasta 5 MB y 2.500 filas visibles. Revisá los datos antes de guardar.</small>}
+        {sheet&&<>
+          <details key={index+'-'+header} open={issue||!rows.length?true:undefined} className="excel-map">
+            <summary>{sheet.name} · {Object.keys(mapping).length} columnas detectadas · Ajustar importación</summary>
+            <div className="excel-grid">
+            {sheets.length>1&&<label>Hoja<select value={index} onChange={e=>choose(sheets[+e.target.value],+e.target.value)}>
+              {sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}</select></label>}
             <label>Fila de títulos<select value={header} onChange={e=>{
               const h=+e.target.value;setHeader(h);setMapping(detect(kind,{rows:[sheet.rows[h]],name:sheet.name}).mapping);reset()
             }}>{sheet.rows.slice(0,30).map((r,i)=><option key={i} value={i}>{r.number} · {r.cells.filter(Boolean).join(' / ').slice(0,45)}</option>)}</select></label>
-          </>}
-        </div>
-        {sheet&&<>
-          <details key={index+'-'+header} open={issue?true:undefined} className="excel-map">
-            <summary>Revisar columnas · {Object.keys(mapping).length} vinculadas</summary>
+            </div>
             <p>Elegí qué columna corresponde a cada campo. Las demás se ignoran.</p>
             <div className="excel-grid">{Object.entries(fields).map(([k,title])=><label key={k}>{title}
               <select value={mapping[k]??-1} onChange={e=>assign(k,+e.target.value)}>
@@ -120,7 +133,7 @@ function Upload({kind,close}:{kind:Kind;close:()=>void}){
                 {Array.from(sheet.rows[header].cells,(v,i)=><option key={i} value={i}>{i+1} · {v&&v!==invalidCell?v:'Sin título'}</option>)}
               </select></label>)}</div>
           </details>
-          {!driver&&<label className="excel-type">Tipo para unidades nuevas sin tipo en la planilla
+          {!driver&&(defaultType||rows.some(r=>r.reason.startsWith('Falta el tipo')))&&<label className="excel-type">Tipo para unidades nuevas sin tipo en la planilla
             <select value={defaultType} onChange={e=>{setDefault(e.target.value);reset()}}>
               <option value="">Dejar en revisión</option>
               {Object.entries(vehicleTypes).map(([k,title])=><option key={k} value={k}>{title}</option>)}

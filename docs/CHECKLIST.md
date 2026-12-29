@@ -42,6 +42,7 @@
 - [ ] Listado/alta/edición/perfil de chofer en producción.
 - [ ] Archivar/reactivar chofer y prevenir duplicados.
 - [x] Importación de choferes y flota desde .xlsx y .csv con plantillas, vista previa, detección de coincidencias y prueba de persistencia en base aislada.
+- [x] Mostrar y descargar el formato mínimo de Excel para choferes y flota, con detección automática y altas sin confirmación posterior.
 - [x] Verificar las planillas reales y la primera importación autorizada en Supabase con lotes revisados y sin duplicados.
 - [x] Tarjeta con logo, datos seleccionables, destino temporal, copia como imagen o texto y descarga PNG. Verificados generación y portapapeles en Chrome de escritorio.
 - [ ] Verificar compartir archivo en dispositivos móviles físicos.
@@ -51,7 +52,7 @@
 - [ ] Tipos, carrocerías personalizadas y datos técnicos opcionales.
 - [ ] Semirremolque independiente sin odómetro obligatorio.
 - [ ] Asignaciones, reemplazos, fechas e historial.
-  - [x] Hasta dos equipos simultáneos por chofer. Comprobados en la API local y en Supabase con datos temporales, historial independiente, permisos y rechazo de unidades repetidas.
+  - [x] Asignación de múltiples camiones por chofer, sin tope de dos, con control de exclusividad y baja independiente desde ambas fichas. Se probaron cuatro equipos en local y Supabase.
   - [x] Cuatro accesos en Flota, categorías deslizables, selección de equipo para documentos y tarjeta. Verificación visual con datos sintéticos.
 - [ ] Detectar conflictos simultáneos.
 - [ ] Búsqueda y filtros.
@@ -61,6 +62,7 @@
 - [ ] Almacenamiento privado por empresa.
   - Preparados bucket privado, políticas por membresía, importación de adjuntos con comprobación SHA-256 y descarga desde oficina. Pendiente aplicar SQL y verificar con usuarios reales y sin sesión.
 - [ ] Documentos de chofer y vehículo.
+  - [x] Baja lógica por administrador de una versión o de toda la cadena. Verificados el historial, el acceso a adjuntos compartidos y el rechazo sin sesión.
 - [ ] Versiones, renovaciones, múltiples imágenes y PDF.
 - [ ] Cámara, galería, visualización, descarga y URLs temporales.
 - [ ] Estados de vencimiento/faltante y validación de archivos.
@@ -102,6 +104,8 @@
 - [ ] [Futuro] Push/correo programado.
 
 ## Etapa 7 — mantenimiento
+
+- [x] Registro y edición de services por unidad con fecha efectiva, km estimados opcionales, trabajos realizados y pendientes. Historial con filtro por unidad y pendientes.
 
 - [ ] Categorías y registros con fecha efectiva.
 - [ ] Km opcional, taller, costo, repuestos y comprobantes.
@@ -160,6 +164,24 @@
 - [x] Completar la importación y contrastar con el origen las fichas, versiones, fechas, archivos, vínculos y orden de páginas.
 - [ ] Verificar el ingreso a Vercel con la cuenta autorizada desde otra computadora.
 - Guía para operar y respaldar la instalación en [Uso de documentación](USO_DOCUMENTOS.md).
+
+## Revisión de uso del 28 de diciembre de 2026
+
+- [x] Verificar en Chrome que la tarjeta conserve la posición al seleccionar y desmarcar campos a 390 px.
+- [x] Agregar titular empresa y categorías por empresa. Verificar documentos previos, edición de categorías, permisos y filtros combinados.
+- [x] Probar el recorrido de bienvenida, la pausa y la reanudación de una práctica corta con datos de ejemplo. Comprobar persistencia e independencia del avance en las bases.
+- [x] Ejecutar la migración 008 y sus controles de aislamiento, publicar la oficina y comparar los archivos por HTTPS.
+- [x] Registrar hallazgos, impacto y dificultad en la [auditoría de uso](AUDITORIA_UX.md).
+- [ ] Comprobar en teléfono físico, con una cuenta de prueba, la reanudación desde otro dispositivo y la apertura de adjuntos de empresa.
+
+## 28 de diciembre de 2026 · Equipo
+
+- [x] Ensayar 009 y comprobar permisos, empresa, progreso, desactivación, auditoría y recuperación de documentos en Supabase.
+- [x] Respaldar originales privados, simular la carga y comparar cada resultado con el plan y los datos previos.
+- [x] Probar navegación de ayuda con datos sintéticos y el selector institucional publicado. Verificar compilación y publicación aislada.
+- [x] Probar la migración 010 con perfiles elegibles después del ingreso común, permisos limitados, sesiones simultáneas e historial de perfil declarado.
+- [ ] Validar el primer ingreso compartido después de que el titular cree la contraseña de la oficina desde Usuarios.
+- [ ] Revisar servicio de correo de recuperación y alojamiento habilitado para uso comercial.
 
 ## Criterio de completitud
 

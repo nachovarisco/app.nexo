@@ -1,0 +1,36 @@
+.welcome { margin-bottom:20px; padding:16px 20px; background:white; border:1px solid var(--line); border-left:4px solid var(--leaf); border-radius:12px }
+.welcome b { font-size:17px }
+.welcome p { margin:4px 0 }
+.guide-row { border-top:1px solid var(--line); padding:12px 0 }
+dialog.tour { padding:0; width:min(96%,1100px); height:92dvh; max-height:96dvh; max-width:100%; overflow:hidden; background:var(--paper) }
+dialog.tour[open] { display:flex; flex-direction:column }
+.tour-head { background:white; padding:16px 24px; overflow:auto; flex-shrink:0; max-height:48%; box-shadow:0 1px 0 var(--line) }
+.tour-head h2 { font-size:19px; margin:6px 0 12px }
+.tour-head span { color:var(--leaf); font-weight:600 }
+.tour-head progress { width:100%; accent-color:var(--leaf); height:9px }
+.tour-head .actions { gap:14px }
+.tour-frame { flex:1; min-height:0; position:relative; overflow:hidden; isolation:isolate }
+.tour-stage { height:100%; padding:24px; overflow:auto; overscroll-behavior:contain }
+.tour-stage>h2 { margin-bottom:14px }
+.tour-ring { position:absolute; pointer-events:none; border-radius:10px; box-shadow:0 0 0 3px white,0 0 0 6px var(--rust),0 0 0 200vmax #0c2119b8; z-index:5 }
+.tour-ring:before { content:"▼"; position:absolute; top:-38px; left:50%; transform:translateX(-50%); color:white; background:var(--rust); border:2px solid white; border-radius:50%; width:29px; height:29px; text-align:center; line-height:29px }
+.tour-stage [inert] { pointer-events:none }
+.tour-stage [data-guide] { scroll-margin:42px }
+.tour-stage .directory-item { min-height:60px }
+.summary-actions { margin:0 0 18px }
+@media(max-width:640px){
+  dialog.tour { width:100%; height:100dvh; max-height:100dvh; border-radius:0 }
+  .tour-head,.tour-stage { padding:12px }
+  .tour-head .actions { gap:9px; justify-content:space-between }
+  .tour-head button.secondary-button { padding:6px 10px }
+  .tour-head h2 { font-size:17px }
+  .tour-head .line { gap:4px; font-size:13px }
+  .tour-stage { padding-top:50px; padding-bottom:60px }
+}
+
+.guide-row summary {cursor:pointer; padding:6px; line-height:1.55}
+.guide-row li {padding:6px;line-height:1.55}
+.guide-row li b {color:var(--leaf)}
+.exercise {max-width:460px;margin:42px auto 10px}
+.tour-head .actions {flex-wrap:wrap}
+@media(max-height:550px){.tour-head{padding:6px;max-height:52%}.tour-head h2{font-size:16px}.tour-head .actions{gap:4px}}

@@ -1,0 +1,19 @@
+.account {display:grid; gap:16px; margin-block:20px; overflow-wrap:anywhere}
+.account article{border-top:1px solid var(--line);padding:14px 0;line-height:1.6}
+.account article .actions{margin-top:12px}
+.account summary{color:var(--leaf);cursor:pointer;font-weight:600}
+.user-avatar{border-radius:50%;color:white;display:inline-grid;place-items:center;width:42px;height:42px;flex:none;font-weight:bold}
+label.user-option{display:flex;align-items:center;gap:10px;min-height:42px}
+label.user-option input{width:20px;height:20px;min-height:20px}
+.account select,.fields select{min-height:42px;max-width:100%}
+.account .actions{flex-wrap:wrap;justify-content:flex-start}
+.app-shell.large-type :is(p,label,button,input,select,textarea,strong,summary,small,span:not(.tag)){font-size:max(1.1rem,18px);line-height:1.45}
+.app-shell.large-type :is(button,.nav-item){height:auto;white-space:normal}
+
+.team-picker {display:grid;gap:12px;margin-block:18px}
+.team-picker button {display:flex;align-items:center;text-align:left;gap:14px;padding:13px;border:1px solid var(--line);border-radius:12px;background:white;color:inherit;font:inherit}
+.team-picker button:hover,.team-picker button:focus-visible {outline:2px solid var(--leaf);background:#f4f8f3}
+.team-picker button strong {flex:1;overflow-wrap:anywhere}
+.team-picker button>span:last-child {font-size:24px}
+.account .user-avatar {flex-shrink:0}
+.page-heading h1 {overflow-wrap:anywhere}

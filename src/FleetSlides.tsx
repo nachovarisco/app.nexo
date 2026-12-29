@@ -47,7 +47,7 @@ export function FleetSlides({groups,category,choose}:{groups:ReturnType<typeof d
       </div>
     </div>
     <div className="fleet-slides" ref={track} role="group" aria-label="Tipo de unidad">
-      {types.map((type,i)=><button key={type} className="fleet-slide" aria-pressed={category===type}
+      {types.map((type,i)=><button key={type} data-guide={type} className="fleet-slide" aria-pressed={category===type}
         onClick={()=>open(i)}>
         <span>{categories[type]} <b>{count(type)}</b></span>
         <UnitArt type={type}/>

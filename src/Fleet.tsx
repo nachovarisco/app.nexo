@@ -3,6 +3,7 @@ import { FleetSlides } from './FleetSlides'
 import { ShareCard } from './ShareCard'
 import {extraFields,pack,unpack} from './utils/card'
 import { Dialog, Empty, Input, SaveForm, useSpace, message } from './controls'
+import { Services } from './Services'
 import { Documents } from './Documents'
 import { ImportExcel } from './ImportExcel'
 import {byPlate,directoryGroups,driverName} from './utils/directory'
@@ -33,11 +34,10 @@ function EditOwner({owner,kind,close,initialType}:{owner?:PersonOrUnit;kind:Kind
   return <Dialog title={owner?'Editar ficha':driver?'Nuevo chofer':'Nueva unidad'} close={close}>
     <SaveForm submit={async form=>{
       form.set(group,pack(group,extraFields[group].map((_,i)=>String(form.get(group+i)||''))))
-      const values=ownerFields(kind,{...Object.fromEntries(form),status:form.has('confirm')?'available':driver||owner?.status==='pending'?owner?.status:undefined})
+      const values=ownerFields(kind,{...Object.fromEntries(form),status:driver?owner?.status:undefined})
       await save(driver?'drivers':'vehicles',{...values,id:owner?.id})
       await refresh();close()
     }}>
-      {owner?.status==='pending'&&<label className="check"><input name="confirm" type="checkbox"/>Confirmar ficha importada{driver?' y marcar al chofer como activo':''}</label>}
       {!driver&&<><label>Tipo de unidad<select name="type" defaultValue={(owner as Vehicle)?.type||initialType||'truck'}>
         {Object.entries(vehicleTypes).map(([k,v])=><option value={k} key={k}>{v}</option>)}
       </select></label><small>Completá la patente o el número interno para poder identificarla.</small></>}
@@ -58,14 +58,13 @@ function DirectoryRow({item:o,count,byName}:{item:PersonOrUnit;count:number;byNa
   const sub=person?(o.dni?'DNI '+o.dni:'Sin DNI'):(o.plate&&o.internal_number?'Int. '+o.internal_number:'')
   const info=person?o.phone:[o.brand,o.model].filter(Boolean).join(' ')
   return <li>
-    <button className="directory-line directory-item" onClick={()=>open(o)}>
+    <button data-guide={person?"driver-row":"unit-row"} className="directory-line directory-item" onClick={()=>open(o)}>
       <span className="directory-id"><strong>{identity}</strong>{sub&&<small>{sub}</small>}</span>
       <span className="directory-info">{info||(person?'Sin teléfono':'Marca y modelo pendientes')}
         {!person&&(o.year||o.bodywork)&&<small>{[o.year,o.bodywork].filter(Boolean).join(' · ')}</small>}
       </span>
       <span className="directory-assignment">
         {assigned.length?assigned.map((s,i)=><span className="assigned-line" key={i}>{s}</span>):(!person||o.status!=='inactive'?'Sin asignación':'')}
-        {o.status==='pending'&&<small className="directory-pending">Por confirmar</small>}
         {person&&o.status==='inactive'&&<small>Archivado</small>}
       </span>
       <span className="directory-docs">{count} {count===1?'doc.':'docs.'}</span>
@@ -74,10 +73,10 @@ function DirectoryRow({item:o,count,byName}:{item:PersonOrUnit;count:number;byNa
   </li>
 }
 
-export function Directory({kind,hidden=false}:{kind:Kind;hidden?:boolean}){
+export function Directory({kind,hidden=false,initialCategory=""}:{kind:Kind;hidden?:boolean;initialCategory?:string}){
   const {data,admin}=useSpace()
   const [q,search]=useState(''),[type,filter]=useState(''),[adding,add]=useState(false)
-  const [category,choose]=useState(''),[alternate,sort]=useState(false)
+  const [category,choose]=useState(initialCategory),[alternate,sort]=useState(false)
   if(hidden)return null
   const driver=kind==='driver'
   const total=driver?data.drivers.length:data.vehicles.length
@@ -97,7 +96,6 @@ export function Directory({kind,hidden=false}:{kind:Kind;hidden?:boolean}){
       <select aria-label="Filtrar fichas" value={type} onChange={e=>filter(e.target.value)}>
         <option value="">{driver?'Todos los estados':'Todos los estados y datos'}</option>
         {driver&&<><option value="available">Activos</option><option value="inactive">Archivados</option></>}
-        <option value="pending">Pendientes de confirmar</option>
         <option value="free">Sin asignación</option>
         {!driver&&<><option value="missingModel">Sin modelo</option><option value="missingYear">Sin año</option></>}
       </select>
@@ -130,7 +128,7 @@ export function Directory({kind,hidden=false}:{kind:Kind;hidden?:boolean}){
   </section>
 }
 
-function Assign({driver,team,slot,close}:{driver:Driver;team?:Team;slot:1|2;close:()=>void}){
+function Assign({driver,team,slot,close}:{driver:Driver;team?:Team;slot:number;close:(saved?:boolean)=>void}){
   const {data,save,refresh}=useSpace()
   const [motor,setMotor]=useState(team?.vehicle_id||''),[towed,setTowed]=useState(team?.trailer_id||'')
   const type=data.vehicles.find(v=>v.id===motor)?.type
@@ -143,19 +141,19 @@ function Assign({driver,team,slot,close}:{driver:Driver;team?:Team;slot:1|2;clos
     const busy=busyUnit(v)
     return <option key={v.id} value={v.id} disabled={busy}>{label(v)} · {brief(v)}{busy?' (asignado)':''}</option>
   })
-  return <Dialog title={(team?'Cambiar equipo ':'Asignar equipo ')+slot} close={close}>
+  return <Dialog title={team?'Cambiar equipo '+slot:'Asignar camión'} close={()=>close()}>
     <p>{label(driver)}</p>
     <SaveForm text="Guardar equipo" submit={async()=>{
       await save('assignments',{driver_id:driver.id,slot,prior:team?.vehicle_id??null,vehicle_id:motor||null,trailer_id:towed||null,expected:team?.started_at||null})
-      await refresh();close()
+      await refresh();close(true)
     }}>
       <label>Buscar patente del camión<input type="search" value={query} onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}} placeholder="Filtrar unidades motrices"/></label>
       {plate&&matched.length===0&&<small>Sin coincidencias. Revisá la patente.</small>}
       {plate&&matched.length===1&&matched[0].id!==motor&&<button className="secondary-button" type="button"
         disabled={busyUnit(matched[0])}
         onClick={()=>{setMotor(matched[0].id);setTowed('');search('')}}>Elegir {label(matched[0])}</button>}
-      <label>Chasis o tractor<select required={!team} value={motor} onChange={e=>{setMotor(e.target.value);setTowed('')}}>
-        <option value="">{team?'Desvincular equipo':'Elegir unidad motriz'}</option>{options(motors.filter(v=>v.id===motor||matched.includes(v)))}
+      <label>Chasis o tractor<select required value={motor} onChange={e=>{setMotor(e.target.value);setTowed('')}}>
+        <option value="">Elegir unidad motriz</option>{options(motors.filter(v=>v.id===motor||matched.includes(v)))}
       </select></label>
       {motor&&<label>{type==='truck'?'Acoplado':'Semirremolque'} · opcional<select value={towed} onChange={e=>setTowed(e.target.value)}>
         <option value="">Sin segunda unidad</option>{options(data.vehicles.filter(v=>v.type===(type==='truck'?'drawbar':'trailer')))}
@@ -171,11 +169,10 @@ function Info({owner,selected}:{owner:PersonOrUnit;selected:boolean}){
   return <article className="panel info">
     <span className="panel-kicker">{'first_name' in owner?owner.status==='inactive'?'CHOFER ARCHIVADO':'CHOFER':vehicleTypes[owner.type].toUpperCase()}</span>
     <h2>{'first_name' in owner?label(owner):owner.plate||owner.internal_number}</h2>
-    {owner.status==='pending'&&<p className="tag warn">Ficha importada · pendiente de confirmar</p>}
     <dl>{visible.map(f=><div key={f.key}><dt>{f.title}</dt><dd>{f.value||'—'}</dd></div>)}</dl>
     {owner.notes&&<p>{owner.notes}</p>}
     <div className="line"><small>{currentDocs(data.documents).filter(d=>attachedTo(d,owner)).length} documentos</small>
-      {!selected&&<button className="text-button" onClick={()=>open(owner)}>Abrir ficha →</button>}</div>
+      {!selected&&<button data-guide="profile-link" className="text-button" onClick={()=>open(owner)}>Abrir ficha →</button>}</div>
   </article>
 }
 function ShareData({members,close}:{members:PersonOrUnit[];close:()=>void}){
@@ -199,17 +196,17 @@ function ShareData({members,close}:{members:PersonOrUnit[];close:()=>void}){
   </Dialog>
 }
 
-export function Profile({owner,back}:{owner:PersonOrUnit;back:()=>void}){
-  const {data,admin,save,refresh,office}=useSpace()
+export function Profile({owner,back,initialTeam=1}:{owner:PersonOrUnit;back:()=>void;initialTeam?:number}){
+  const {data,admin,save,refresh}=useSpace()
   const [dialog,set]=useState(''),[error,setError]=useState('')
-  const close=()=>set('')
-  const [selected,select]=useState<1|2>(1)
+  const close=()=>{set('');setError('')}
+  const [selected,select]=useState(initialTeam)
   const teams=activeTeams(data,owner)
   const team=teams.find(t=>(t.slot??1)===selected)??teams[0]
   const slot=team?.slot??1
   const members=team?teamMembers(data,team):[owner]
-  const otherSlot=slot===1?2:1
-  const editingSlot=dialog==='second'?otherSlot:slot
+  const freeSlot=teams.reduce((next,t)=>(t.slot??1)===next?next+1:next,1)
+  const editingSlot=dialog==='add'?freeSlot:slot
   const driver=members.find((m):m is Driver=>'first_name' in m)
   const history=data.assignments.filter(t=>'first_name' in owner?t.driver_id===owner.id:t.vehicle_id===owner.id||t.trailer_id===owner.id)
     .sort((a,b)=>(b.started_at||'').localeCompare(a.started_at||''))
@@ -218,45 +215,63 @@ export function Profile({owner,back}:{owner:PersonOrUnit;back:()=>void}){
     if(!person) return
     try {
       await save('drivers',{...ownerFields('driver',{...owner,status:owner.status==='inactive'?'available':'inactive'}),id:owner.id})
-      await refresh();setError('')
+      await refresh();setError('');close()
     }catch(e){setError(message(e))}
   }
   return <>
-    <button className="text-button" onClick={back}>← Volver a {person?'Choferes':'Flota'}</button>
+    <button data-guide="back" className="text-button" onClick={back}>← Volver a {person?'Choferes':'Flota'}</button>
     <div className="page-heading">
       <div><h1>{label(owner)}</h1><p>{brief(owner)}</p></div>
       <div className="actions">
         <button className="primary-button card-open" onClick={()=>set('card')}>Ver tarjeta</button>
         <button className="text-button" onClick={()=>set('share')}>Compartir datos</button>
         {admin&&<button className="secondary-button" onClick={()=>set('edit')}>Editar ficha</button>}
-        {admin&&driver&&driver.status!=='inactive'&&<>
-          <button className="secondary-button" onClick={()=>set('team')}>{team?'Cambiar equipo'+(teams.length>1?' '+slot:''):'Asignar equipo'}</button>
-          {person&&teams.length===1&&(!office&&!team.slot?
-            <small role="status">Reiniciá el servidor de esta PC para asignar un segundo camión.</small>:
-            <button className="primary-button" onClick={()=>set('second')}>+ Asignar segundo camión</button>)}
-        </>}
+        {admin&&person&&owner.status!=='inactive'&&
+          <button className="primary-button" onClick={()=>set('add')}>{team?'+ Asignar otro camión':'+ Asignar camión'}</button>}
       </div>
     </div>
     {person&&teams.length>1&&<section className="assigned-teams">
       <h2>Camiones asignados</h2>
       <p>Elegí un equipo para ver su tarjeta y sus documentos.</p>
       <div role="group" aria-label="Equipo para tarjeta y documentos">
-        {teams.map(t=><button key={t.slot??1} aria-pressed={team===t} onClick={()=>select(t.slot??1)}>
+        {teams.map(t=><button data-guide={'team-'+t.slot} key={t.slot??1} aria-pressed={team===t} onClick={()=>select(t.slot??1)}>
           <strong>Equipo {t.slot??1}{team===t?' · Seleccionado':''}</strong>
           {teamMembers(data,t).filter((v):v is Vehicle=>'type' in v).map(v=>
             <span key={v.id}><b>{label(v)}</b> {[v.brand,v.model].filter(Boolean).join(' ')}</span>)}
         </button>)}
       </div>
     </section>}
+    {team&&driver&&admin&&<div className="line assignment-tools">
+      <b>{members.map(label).join(' / ')}</b>
+      <div className="actions">
+        {driver.status!=='inactive'&&<button className="secondary-button" onClick={()=>set('team')}>Cambiar equipo</button>}
+        <button className="text-button remove" onClick={()=>set('remove')}>Quitar asignación</button>
+      </div>
+    </div>}
     <div className="team">{members.map(o=><Info key={o.id} owner={o} selected={o===owner}/>)}</div>
     {!team&&!person&&<p>Sin asignar. Para vincular esta unidad, abrí la ficha del chofer en Choferes.</p>}
     {history.length>0&&<details><summary>Historial de asignaciones · {history.length}</summary>{history.map((t,i)=>
       <p key={i}><b>{timestamp(t.started_at)} — {t.ended_at?timestamp(t.ended_at):'Actual'}</b><br/>{teamMembers(data,t).map(label).join(' / ')}</p>)}</details>}
+    {!person&&<Services vehicle={owner}/>}
     <Documents key={slot+':'+team?.vehicle_id+':'+team?.trailer_id} owner={owner} members={members}/>
-    {person&&admin&&<button className="text-button" onClick={archive}>{owner.status==='inactive'?'Reactivar chofer':'Archivar chofer'}</button>}
-    {error&&<p role="alert">{error}</p>}
+    {person&&admin&&<button className="text-button" onClick={()=>set("archive")}>{owner.status==='inactive'?'Reactivar chofer':'Archivar chofer'}</button>}
+    {dialog==='archive'&&person&&<Dialog title={owner.status==='inactive'?'Reactivar chofer':'Archivar chofer'} close={close}>
+      <p><b>{label(owner)}</b> · {owner.status==='inactive'?'Volverá a figurar entre los activos.':'Se mantendrán su ficha, documentos e historial. Podés reactivarlo después.'}</p>
+      {error&&<p role="alert">{error}</p>}<div className="actions"><button className="secondary-button" onClick={close}>Cancelar</button><button className="primary-button" onClick={archive}>{owner.status==='inactive'?'Reactivar':'Archivar'}</button></div>
+    </Dialog>}
     {dialog==='edit'&&<EditOwner owner={owner} kind={kindOf(owner)} close={close}/>}
-    {(dialog==='team'||dialog==='second')&&driver&&<Assign driver={driver} slot={editingSlot} team={dialog==='team'?team:undefined} close={close}/>}
+    {(dialog==='team'||dialog==='add')&&driver&&<Assign driver={driver} slot={editingSlot} team={dialog==='team'?team:undefined}
+      close={saved=>{if(saved)select(editingSlot);close()}}/>}
+    {dialog==='remove'&&team&&driver&&<Dialog title="Quitar asignación" close={close}>
+      <SaveForm text="Quitar asignación" submit={async()=>{
+        await save('assignments',{driver_id:driver.id,slot,prior:team.vehicle_id,expected:team.started_at??null,vehicle_id:null,trailer_id:null})
+        await refresh();select(1);close()
+      }}>
+        <div><b>{members.map(label).join(' / ')}</b>
+          <p>Se libera este equipo. Se conservan el historial, los documentos y las demás asignaciones.</p></div>
+        <button className="secondary-button" type="button" onClick={close}>Cancelar</button>
+      </SaveForm>
+    </Dialog>}
     {dialog==='card'&&<ShareCard members={members} close={close}/>}
     {dialog==='share'&&<ShareData members={members} close={close}/>}
   </>

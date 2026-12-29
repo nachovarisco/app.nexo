@@ -187,3 +187,33 @@ La ficha documental distingue vencido, vence hoy, próximo (30 días), vigente, 
 - Migración 006 y comprobación dual_teams en la misma transacción en Supabase. Pasaron los controles de permisos, aislamiento, dos equipos, exclusividad, protección de clientes antiguos, desvinculación e historial. Se revirtieron los datos de prueba antes de confirmar. Se conservó la asignación previa. Las peticiones sin sesión a las asignaciones y al procedimiento recibieron 401.
 - En Chrome con datos sintéticos se verificaron cuatro tarjetas, cambio de categoría en pantalla angosta, las dos combinaciones simultáneas, cambio de documentos y la imagen del segundo equipo sin patentes del primero. Pasaron 15 pruebas de Node y la compilación. Publicación estática en Vercel.
 - La revisión automática bloqueó detener y reiniciar el servidor local anterior. La copia de esta PC indica que debe reiniciarse antes de habilitar la segunda asignación. La oficina en Vercel funciona independientemente.
+
+## 28 de diciembre de 2026 · Services, asignaciones, documentos y Excel
+
+- Implementación en React, SQLite y Supabase. Se habilitó Mantenimiento, la consulta desde Flota, las bajas de documentos, el cambio y cierre de equipos independientes y la importación simplificada de fichas.
+- Pasaron 16 pruebas de Node y la compilación personal. Incluyen el cambio de esquema SQLite, cuatro equipos, control de versiones, validaciones, adjuntos, aislamiento y persistencia tras reinicio. En Chrome se revisaron los formularios y la ficha a 360 px con datos sintéticos y se leyeron ambos XLSX simples con el importador. Se ajustaron los botones de descarga para móvil.
+- Se ensayó la migración 007 con reversión y luego se aplicó junto con dual_teams.sql y flota.sql. Se revirtieron las altas de prueba. La comprobación posterior de lectura con permisos de la empresa mostró 25 asignaciones activas, 123 versiones y 205 archivos. No hubo bajas de documentos reales. Las consultas anónimas de services y documentos y ambas funciones nuevas devolvieron 401.
+- Se publicaron los seis archivos permitidos de la oficina personal en Vercel. Se verificaron por HTTPS los contenidos, las cabeceras y los 404 de la API local y de la configuración. Sin carga operativa con sesión web real ni prueba en un teléfono físico.
+
+## 28 de diciembre de 2026 · Documentos de empresa, tarjeta y ayuda
+
+- Se revisaron los recorridos de uso y se actualizaron la guía y la [auditoría](AUDITORIA_UX.md). Se corrigió la variación de altura de la tarjeta y se agregaron los documentos empresariales, las categorías, los filtros combinables y los accesos directos a alertas y mantenimiento.
+- En Chrome con datos de ejemplo a 390 px el desplazamiento del diálogo se mantuvo en 404 px al marcar y desmarcar DNI. A 360 px se completaron 17 pasos, se interrumpió y continuó el recorrido y se retomó la práctica de vencimientos en el segundo paso. Se probó teclado. La persistencia se comprobó por separado en las bases.
+- Pasaron las 18 pruebas de Node y la compilación personal. Las pruebas incluyen el esquema anterior, aislamiento, filtros combinados, usuario de lectura, documentos de empresa sin flota, progreso y reinicio de la API local en una base de prueba. Vite avisó que el paquete principal supera 500 kB.
+- Con la ampliación autorizada se ensayó la migración 008 con reversión y se aplicó con los controles de supabase/checks/documentos_ayuda.sql. Se revirtieron las altas temporales. Se mantuvieron las 123 versiones originales, sin categorías automáticas ni avances de prueba. Los accesos anónimos a categorías, progreso y la función de categorías devolvieron 401.
+- Se revisó la lista de seis archivos estáticos, se publicó en gestion-nexo-personal.vercel.app y se verificaron por HTTPS los contenidos de inicio, oficina, estilos, script, manifiesto y service worker, las cabeceras y las respuestas 404 para la API local y la configuración privada. No se usó una cuenta operativa para probar cargas ni se probó en hardware móvil. La base real de esta PC se actualizará al iniciar la versión nueva del servidor local.
+
+## 28 de diciembre de 2026 · Perfiles, práctica e importación privada
+
+- Revisados esquema, relaciones, políticas y acceso a originales. Se respaldó el catálogo operativo visible y los objetos privados únicos, con verificación de contenido. Se simuló el lote y se excluyeron identidades, vigencias o títulos dudosos. Los resultados y las copias quedaron fuera del repositorio y de la publicación.
+- Aplicada 009 en la oficina tras probar con reversión. Función nexo-activar publicada. Se prepararon tres perfiles sin contraseña inicial ni membresía activa, conservando el acceso privado. Se probaron en transacciones revertidas los roles, la auditoría, la restauración, los códigos de un uso, la recuperación, el aislamiento de progreso, empresa y archivos, y el rechazo de la sesión previa.
+- Verificadas las 104 operaciones de la carga contra el plan, la conservación del historial y los conteos con responsable en auditoría. No hubo eliminaciones ni cambios a los choferes.
+- Pasaron 20 pruebas automáticas y build:personal. Se revisó una pantalla angosta con datos sintéticos. Se publicaron solo seis archivos estáticos y configuración de la salida aislada. Se comparó por HTTPS el contenido servido en ambas rutas y sus recursos. Se comprobó el selector de tres perfiles. Las contraseñas reales y el correo de recuperación quedan sin probar.
+- Ver [guía para el equipo](GUIA_OFICINA.md). El proyecto de alojamiento personal requiere revisar la habilitación para uso comercial antes del uso empresarial. No se contrató ningún servicio.
+
+## 29 de diciembre de 2026 · Simplificación del ingreso
+
+- Probado y aplicado el esquema 010. Verificados dos inicios simultáneos en una empresa ficticia con reversión de las pruebas. Se comprobó que el permiso compartido no aumenta al elegir un nombre, que la selección se puede cambiar y que el progreso, las preferencias y la actividad se asocian al perfil.
+- Se respetaron las 176 versiones y el acceso privado. La selección diaria prescinde de códigos y contraseñas personales. Se actualizó la guía de uso.
+- Pasaron las 20 pruebas y la compilación. Falta que el titular configure la contraseña real desde su sesión privada y compruebe el ingreso habitual.
+- Publicación actualizada en Vercel. Se verificaron las dos rutas y los recursos por HTTPS, el formulario público y el rechazo de la consulta anónima de perfiles y gestión de contraseña.

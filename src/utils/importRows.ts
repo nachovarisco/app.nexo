@@ -134,7 +134,7 @@ export function planRows(kind:Kind,sheet:Sheet,header:number,map:Mapping,owners:
       }
       const extra=driver?raw.cuil:canonical(raw.internal_number||'')
       if(extra&&secondary.has(extra)&&secondary.get(extra)!==old?.id)throw Error(driver?'El CUIL figura en otra ficha.':'El interno figura en otra unidad.')
-      const values=ownerFields(kind,{...old,...raw,status:old?.status||'pending'})
+      const values=ownerFields(kind,{...old,...raw,status:old?.status||'available'})
       line.title=driver?[Reflect.get(values,'first_name'),Reflect.get(values,'last_name')].join(' ')+' · '+id:
         id+' · '+vehicleTypes[Reflect.get(values,'type') as UnitType]
       const conflicts:string[]=[]

@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from './schema.js';
-import { checkFile, documentFields, ownerFields, field, maxTotal } from '../shared/domain.js';
+import { checkFile, categoryName, progressFields, serviceFields, documentFields, ownerFields, field, maxTotal } from '../shared/domain.js';
 const port = Number(process.env.API_PORT || 3001);
 const home = resolve(process.env.NEXO_HOME || join(process.env.LOCALAPPDATA || homedir(), 'GestionNexo'));
 const directory = join(home, 'documentos');
@@ -112,15 +112,19 @@ function setup(b) {
     });
 }
 function documents(company) {
-    return db.prepare('SELECT id,owner_type,owner_id,name,document_type,document_number,issue_date,expiry_date,no_expiry,notes,file_name,file_mime,file_size,files,previous_id,action,created_at FROM documents WHERE company_id=? ORDER BY created_at DESC').all(company)
+    return db.prepare('SELECT id,owner_type,owner_id,category_id,name,document_type,document_number,issue_date,expiry_date,no_expiry,notes,file_name,file_mime,file_size,files,previous_id,action,created_at FROM documents WHERE company_id=? AND deleted_at IS NULL ORDER BY created_at DESC').all(company)
         .map(({ file_name, file_mime, file_size, files, ...doc }) => ({ ...doc, files: files ? JSON.parse(String(files)) :
             file_name ? [{ id: doc.id, name: file_name, mime: file_mime, size: file_size }] : [] }));
 }
-function workspace(company) {
+function workspace(company, user) {
     return {
+        company: db.prepare('SELECT id,name AS company_name FROM companies WHERE id=?').get(company),
+        categories: db.prepare('SELECT id,name FROM document_categories WHERE company_id=? ORDER BY name_key').all(company),
+        progress: db.prepare('SELECT tour,step,state FROM tour_progress WHERE company_id=? AND user_id=?').all(company, user),
         drivers: db.prepare('SELECT * FROM drivers WHERE company_id=? ORDER BY last_name,first_name').all(company),
         vehicles: db.prepare('SELECT * FROM vehicles WHERE company_id=? ORDER BY plate,internal_number').all(company),
         assignments: db.prepare('SELECT driver_id,vehicle_id,trailer_id,started_at,ended_at,slot FROM truck_assignments WHERE company_id=? ORDER BY started_at DESC').all(company),
+        services: db.prepare('SELECT id,vehicle_id,service_date,approx_km,work_done,work_pending,revision,created_at FROM fleet_services WHERE company_id=?').all(company),
         documents: documents(company)
     };
 }
@@ -177,10 +181,10 @@ function assign(company, user, b) {
             reject('El tractor lleva semirremolque y el camión lleva acoplado.');
     }
     const slot = b.slot === undefined ? 1 : b.slot;
-    if (slot !== 1 && slot !== 2)
-        reject('Elegí el equipo 1 o 2.');
+    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > 2147483647)
+        reject('Equipo inválido.');
     const old = db.prepare('SELECT * FROM truck_assignments WHERE company_id=? AND driver_id=? AND slot=? AND ended_at IS NULL').get(company, driver, slot);
-    if ((old?.started_at ?? null) !== (b.expected ?? null))
+    if ((old?.started_at ?? null) !== (b.expected ?? null) || ('prior' in b && (old?.vehicle_id ?? null) !== b.prior))
         reject('El equipo cambió. Actualizá la ficha.', 409);
     if (old && old.vehicle_id === vehicle && old.trailer_id === trailer)
         return driver;
@@ -193,11 +197,91 @@ function assign(company, user, b) {
             .run(company, driver, vehicle, trailer, stamp, user, slot);
     return driver;
 }
+function saveService(company, user, b) {
+    const id = parse(() => field(b.id));
+    const { vehicle_id, service_date, approx_km, work_done, work_pending } = parse(() => serviceFields(b));
+    getOwner(company, 'vehicles', vehicle_id);
+    const stamp = now();
+    if (id) {
+        if (typeof b.revision !== 'number' || !Number.isSafeInteger(b.revision))
+            reject('Revisión inválida.');
+        const result = db.prepare(`UPDATE fleet_services SET service_date=?,approx_km=?,work_done=?,work_pending=?,
+      revision=revision+1,updated_at=?,updated_by=? WHERE company_id=? AND vehicle_id=? AND id=? AND revision=?`)
+            .run(service_date, approx_km, work_done, work_pending, stamp, user, company, vehicle_id, id, b.revision);
+        if (!result.changes)
+            reject('El service cambió o no existe. Actualizá la ficha.', 409);
+        return id;
+    }
+    const next = uuid();
+    db.prepare(`INSERT INTO fleet_services(id,company_id,vehicle_id,service_date,approx_km,work_done,work_pending,created_at,created_by,updated_at,updated_by)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(next, company, vehicle_id, service_date, approx_km, work_done, work_pending, stamp, user, stamp, user);
+    return next;
+}
+function removeDocument(company, user, b) {
+    const id = parse(() => field(b.id));
+    const docs = documents(company);
+    const target = docs.find(d => d.id === id);
+    if (!target || !id)
+        reject('Documento no encontrado.', 404);
+    const child = docs.find(d => d.previous_id === id);
+    if ((child?.id ?? null) !== (b.next_id ?? null) || child && b.all === true)
+        reject('El historial cambió. Actualizá la ficha.', 409);
+    const stamp = now();
+    const remove = db.prepare(`UPDATE documents SET deleted_at=?,deleted_by=?,deleted_previous_id=previous_id,previous_id=NULL
+    WHERE company_id=? AND id=? AND deleted_at IS NULL`);
+    let current = target;
+    const visited = new Set();
+    while (current) {
+        if (visited.has(current.id) || current.owner_id !== target.owner_id || current.owner_type !== target.owner_type)
+            reject('Revisá los vínculos del documento.', 409);
+        visited.add(current.id);
+        remove.run(stamp, user, company, String(current.id));
+        if (b.all !== true)
+            break;
+        const previous = current.previous_id;
+        current = docs.find(d => d.id === previous);
+    }
+    if (child)
+        db.prepare('UPDATE documents SET previous_id=? WHERE company_id=? AND id=?')
+            .run(target.previous_id ? String(target.previous_id) : null, company, String(child.id));
+    return id;
+}
+function saveCategory(company, user, b) {
+    const id = parse(() => field(b.id)), name = parse(() => categoryName(b.name));
+    const key = name.toLocaleLowerCase('es-AR');
+    if (db.prepare("SELECT 1 FROM document_categories WHERE company_id=? AND name_key=? AND id<>?").get(company, key, id ?? ''))
+        reject('Ya existe una categoría con ese nombre.', 409);
+    if (id) {
+        const result = db.prepare('UPDATE document_categories SET name=?,name_key=?,updated_by=?,updated_at=? WHERE company_id=? AND id=? AND name=?')
+            .run(name, key, user, now(), company, id, parse(() => field(b.previous)));
+        if (!result.changes)
+            reject('La categoría cambió. Actualizá la lista.', 409);
+        return id;
+    }
+    const next = uuid();
+    db.prepare('INSERT INTO document_categories(id,company_id,name,name_key,updated_by,updated_at) VALUES(?,?,?,?,?,?)')
+        .run(next, company, name, key, user, now());
+    return next;
+}
+function saveProgress(company, user, b) {
+    const { tour, step, state } = parse(() => progressFields(b));
+    db.prepare(`INSERT INTO tour_progress VALUES(?,?,?,?,?) ON CONFLICT(company_id,user_id,tour)
+    DO UPDATE SET step=excluded.step,state=excluded.state`).run(company, user, tour, step, state);
+    return tour;
+}
 function saveDocument(company, user, b, written) {
     const owner = parse(() => field(b.owner_id)), kind = b.owner_type, prev = parse(() => field(b.previous_id));
-    if (!owner || (kind !== 'driver' && kind !== 'vehicle'))
+    if (!owner || (kind !== 'driver' && kind !== 'vehicle' && kind !== 'company'))
         reject('Elegí la ficha correspondiente.');
-    getOwner(company, kind === 'driver' ? 'drivers' : 'vehicles', owner);
+    if (kind === 'company') {
+        if (owner !== company)
+            reject('La empresa no coincide.', 404);
+    }
+    else
+        getOwner(company, kind === 'driver' ? 'drivers' : 'vehicles', owner);
+    const category = parse(() => field(b.category_id));
+    if (category && !db.prepare('SELECT 1 FROM document_categories WHERE company_id=? AND id=?').get(company, category))
+        reject('Categoría no disponible en esta empresa.', 404);
     const values = parse(() => documentFields(b));
     let existing = [];
     if (prev) {
@@ -234,13 +318,15 @@ function saveDocument(company, user, b, written) {
         files.push(file);
     }
     const id = uuid();
-    db.prepare('INSERT INTO documents(id,company_id,owner_type,owner_id,name,document_type,document_number,issue_date,expiry_date,no_expiry,notes,created_at,files,previous_id,action,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        .run(id, company, kind, owner, values.name, values.document_type, values.document_number, values.issue_date, values.expiry_date, Number(values.no_expiry), values.notes, now(), JSON.stringify(files), prev, prev ? (b.action === 'renew' ? 'renew' : 'edit') : 'create', user);
+    db.prepare('INSERT INTO documents(id,company_id,owner_type,owner_id,name,document_type,document_number,issue_date,expiry_date,no_expiry,notes,created_at,files,previous_id,action,created_by,category_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(id, company, kind, owner, values.name, values.document_type, values.document_number, values.issue_date, values.expiry_date, Number(values.no_expiry), values.notes, now(), JSON.stringify(files), prev, prev ? (b.action === 'renew' ? 'renew' : 'edit') : 'create', user, category);
     return id;
 }
 function fileResponse(res, company, id) {
     if (!/^[a-f0-9-]{36}$/.test(id))
         reject('Archivo inválido.', 404);
+    if (!documents(company).some(doc => doc.files.some(f => f.id === id)))
+        reject('Archivo no encontrado.', 404);
     const file = db.prepare('SELECT mime FROM file_store WHERE company_id=? AND id=?').get(company, id);
     const legacy = file ? null : db.prepare('SELECT file_mime AS mime FROM documents WHERE company_id=? AND id=? AND storage_path IS NOT NULL').get(company, id);
     if (!file && !legacy)
@@ -317,9 +403,11 @@ async function handle(req, res) {
         reject('Primero configurá una empresa.', 409);
     const { company_id: company, user_id: user } = member;
     if (!post && path === '/api/workspace')
-        return send(res, workspace(company));
+        return send(res, workspace(company, user));
     if (!post && path.startsWith('/api/files/'))
         return fileResponse(res, company, path.slice(11));
+    if (post && path === '/api/progress')
+        return send(res, { id: saveProgress(company, user, body) }, 201);
     if (post) {
         const written = [];
         let id;
@@ -328,7 +416,10 @@ async function handle(req, res) {
                 const target = path === '/api/drivers' ? saveOwner(company, 'drivers', body) :
                     path === '/api/vehicles' ? saveOwner(company, 'vehicles', body) :
                         path === '/api/assignments' ? assign(company, user, body) :
-                            path === '/api/documents' ? saveDocument(company, user, body, written) : reject('Ruta desconocida.', 404);
+                            path === '/api/categories' ? saveCategory(company, user, body) :
+                                path === '/api/services' ? saveService(company, user, body) :
+                                    path === '/api/documents/remove' ? removeDocument(company, user, body) :
+                                        path === '/api/documents' ? saveDocument(company, user, body, written) : reject('Ruta desconocida.', 404);
                 db.prepare('INSERT INTO operations VALUES(?,?,?,?,?)').run(company, user, Array.isArray(body.excelFill) ? 'excel:' + path : path, target, now());
                 return target;
             });

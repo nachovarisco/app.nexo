@@ -13,8 +13,20 @@ export function Dialog({title,children,close,wide=false}:{title:string;children:
     el.showModal()
     return ()=>el.close()
   },[])
-  return <dialog ref={ref} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();close()}}>
-    <header className="line"><h2>{title}</h2><button className="secondary-button" onClick={close} aria-label="Cerrar">×</button></header>
+  const dirty=useRef(false)
+  function dismiss(){
+    if(ref.current?.querySelector('form[aria-busy="true"]'))return
+    if(!dirty.current||window.confirm('Tenés cambios sin guardar. ¿Cerrar y descartarlos?'))close()
+  }
+  useEffect(()=>{
+    function protect(e:BeforeUnloadEvent){
+      if(dirty.current){e.preventDefault();e.returnValue=true}
+    }
+    window.addEventListener('beforeunload',protect)
+    return ()=>window.removeEventListener('beforeunload',protect)
+  },[])
+  return <dialog onChangeCapture={e=>{if((e.target as HTMLElement).closest('form'))dirty.current=true}} ref={ref} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();dismiss()}}>
+    <header className="line"><h2>{title}</h2><button className="secondary-button" onClick={dismiss} aria-label="Cerrar">×</button></header>
     {children}
   </dialog>
 }
@@ -28,7 +40,7 @@ export function SaveForm({children,submit,text='Guardar'}:{children:ReactNode;su
     catch(e){setError(message(e))}
     finally{setBusy(false)}
   }
-  return <form className="fields" onSubmit={send}>{children}
+  return <form className="fields" aria-busy={busy} onSubmit={send}>{children}
     {error&&<p className="inline-error" role="alert">{error}</p>}
     <button type="submit" className="primary-button" disabled={busy}>{busy?'Guardando…':text}</button>
   </form>

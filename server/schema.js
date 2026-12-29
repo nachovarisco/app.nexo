@@ -60,7 +60,7 @@ export function migrate(database) {
   CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
     company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    owner_type TEXT NOT NULL CHECK (owner_type IN ('driver', 'vehicle')),
+    owner_type TEXT NOT NULL CHECK (owner_type IN ('driver', 'vehicle', 'company')),
     owner_id TEXT NOT NULL,
     name TEXT NOT NULL,
     document_type TEXT NOT NULL,
@@ -83,7 +83,7 @@ export function migrate(database) {
             truck_assignments: ['trailer_id', 'created_by'],
             drivers: ['cuil', 'email', 'address', 'emergency', 'birth_date', 'hired_on', 'notes'],
             vehicles: ['year', 'bodywork', 'chassis', 'engine', 'axles', 'capacity', 'holder', 'notes'],
-            documents: ['previous_id', 'action', 'created_by', 'files']
+            documents: ['previous_id', 'action', 'created_by', 'files', 'deleted_at', 'deleted_by', 'deleted_previous_id', 'category_id']
         };
         for (const [table, columns] of Object.entries(additions)) {
             const existing = database.prepare('PRAGMA table_info(' + table + ')').all();
@@ -91,13 +91,39 @@ export function migrate(database) {
                 if (!existing.some(row => row.name === column))
                     database.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + column + ' TEXT');
         }
+        const docSchema = String(database.prepare("SELECT sql FROM sqlite_master WHERE name='documents'").get().sql);
+        if (!docSchema.includes("'company'")) {
+            // Conservar columnas, archivos, fechas e identificadores al ampliar el CHECK de SQLite.
+            const expanded = docSchema.replace(/CREATE TABLE (?:IF NOT EXISTS )?["`]?documents["`]?/i, 'CREATE TABLE expanded_documents')
+                .replace(/owner_type\s+IN\s*\(\s*'driver'\s*,\s*'vehicle'\s*\)/i, "owner_type IN ('driver','vehicle','company')");
+            if (!expanded.includes("'company'"))
+                throw Error('No se reconoció la estructura de documentos.');
+            database.exec(expanded);
+            database.exec(`INSERT INTO expanded_documents SELECT * FROM documents;
+        DROP TABLE documents;
+        ALTER TABLE expanded_documents RENAME TO documents;
+        CREATE INDEX documents_owner ON documents(company_id,owner_type,owner_id);`);
+        }
+        const schema = String(database.prepare("SELECT sql FROM sqlite_master WHERE name='truck_assignments'").get().sql);
         if (!database.prepare("SELECT 1 FROM pragma_table_info('truck_assignments') WHERE name='slot'").get()) {
+            database.exec('ALTER TABLE truck_assignments ADD COLUMN slot INTEGER NOT NULL DEFAULT 1 CHECK(slot BETWEEN 1 AND 2147483647)');
+        }
+        else if (/slot\s+in\s*\(\s*1\s*,\s*2\s*\)/i.test(schema)) {
+            // SQLite requiere reconstruir la tabla para ampliar el CHECK anterior.
             database.exec(`
-        ALTER TABLE truck_assignments ADD COLUMN slot INTEGER NOT NULL DEFAULT 1 CHECK(slot IN (1,2));
-        DROP INDEX IF EXISTS current_driver;
+        CREATE TABLE expanded_assignments (
+          company_id TEXT NOT NULL REFERENCES companies(id), driver_id TEXT NOT NULL REFERENCES drivers(id),
+          vehicle_id TEXT NOT NULL REFERENCES vehicles(id), started_at TEXT NOT NULL, ended_at TEXT,
+          trailer_id TEXT, created_by TEXT, slot INTEGER NOT NULL DEFAULT 1 CHECK(slot BETWEEN 1 AND 2147483647)
+        );
+        INSERT INTO expanded_assignments SELECT company_id,driver_id,vehicle_id,started_at,ended_at,trailer_id,created_by,slot FROM truck_assignments;
+        DROP TABLE truck_assignments;
+        ALTER TABLE expanded_assignments RENAME TO truck_assignments;
       `);
         }
         database.exec(`
+      DROP INDEX IF EXISTS current_driver;
+      CREATE UNIQUE INDEX IF NOT EXISTS current_truck ON truck_assignments(company_id,vehicle_id) WHERE ended_at IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS current_driver_slot ON truck_assignments(company_id,driver_id,slot) WHERE ended_at IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS current_trailer ON truck_assignments(company_id,trailer_id)
         WHERE ended_at IS NULL AND trailer_id IS NOT NULL;
@@ -108,6 +134,25 @@ export function migrate(database) {
       );
       CREATE TABLE IF NOT EXISTS operations (
         company_id TEXT NOT NULL,user_id TEXT NOT NULL,action TEXT NOT NULL,target_id TEXT NOT NULL,at TEXT NOT NULL
+      );
+      UPDATE drivers SET status='available' WHERE status='pending';
+      UPDATE vehicles SET status='available' WHERE status='pending';
+      CREATE UNIQUE INDEX IF NOT EXISTS company_vehicle ON vehicles(company_id,id);
+      CREATE TABLE IF NOT EXISTS fleet_services (
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL, vehicle_id TEXT NOT NULL,
+        service_date TEXT NOT NULL, approx_km INTEGER CHECK(approx_km BETWEEN 0 AND 999999999),
+        work_done TEXT, work_pending TEXT, revision INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL, created_by TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL,
+        FOREIGN KEY(company_id,vehicle_id) REFERENCES vehicles(company_id,id),
+        CHECK(work_done IS NOT NULL OR work_pending IS NOT NULL)
+      );
+      CREATE TABLE IF NOT EXISTS document_categories(
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL REFERENCES companies(id), name TEXT NOT NULL,
+        name_key TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(company_id,name_key)
+      );
+      CREATE TABLE IF NOT EXISTS tour_progress(
+        company_id TEXT NOT NULL,user_id TEXT NOT NULL,tour TEXT NOT NULL,step INTEGER NOT NULL,state TEXT NOT NULL,
+        PRIMARY KEY(company_id,user_id,tour), FOREIGN KEY(user_id,company_id) REFERENCES memberships(user_id,company_id)
       );
       COMMIT;`);
     }

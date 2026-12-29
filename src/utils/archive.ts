@@ -1,4 +1,4 @@
-import {attachedTo, documentFields, kindOf, label, ownerFields, type Attachment, type Fields, type RecordDoc, type Workspace} from '../../shared/domain.ts'
+import {attachedTo, documentOwners, documentFields, kindOf, label, ownerFields, type Attachment, type Fields, type RecordDoc, type Workspace} from '../../shared/domain.ts'
 import {validateFiles} from '../attachments.ts'
 
 type ArchiveTarget={
@@ -8,6 +8,7 @@ type ArchiveTarget={
   createOwner:(table:'fleet_drivers'|'fleet_vehicles',body:Fields)=>Promise<void>
   saveFile:(attachment:Attachment,file:File)=>Promise<void>
   readFile:(attachment:Attachment)=>Promise<File>
+  createCategory?:(name:string)=>Promise<string>
   createDocument:(fields:Fields,id:string)=>Promise<void>
   linkLegacy?:(id:string,previous:string)=>Promise<void>
 }
@@ -39,7 +40,13 @@ export async function importArchive(company:string,source:Workspace,read:(f:Atta
   const remote=await target.load()
   if(remote.needsMigration)throw Error('Completá primero la configuración de la oficina.')
   const owners=[...source.drivers,...source.vehicles]
+  const holders=documentOwners(source)
   const docs=ordered(source.documents)
+  const categories=new Map<string,string>()
+  for(const cat of source.categories??[]){
+    const existing=remote.categories?.find(c=>c.name.toLowerCase()===cat.name.toLowerCase())
+    if(existing)categories.set(cat.id,existing.id)
+  }
   const checked=new Map<string,Attachment>()
   const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
   function matches(d:RecordDoc,other:RecordDoc){
@@ -49,7 +56,7 @@ export async function importArchive(company:string,source:Workspace,read:(f:Atta
       d.files.length===other.files.length&&d.files.every((f,i)=>other.files[i].size===f.size&&other.files[i].mime===f.mime)
   }
   for(const d of docs){
-    if(!owners.some(o=>attachedTo(d,o))||d.files.some(f=>!uuid.test(f.id)))throw Error('Revisá los vínculos del archivo local.')
+    if(!holders.some(o=>attachedTo(d,o))||d.files.some(f=>!uuid.test(f.id)))throw Error('Revisá los vínculos del archivo local.')
     const existing=remote.documents.find(v=>v.id===d.id)
     const canLink=existing&&target.linkLegacy&&d.previous_id&&!existing.previous_id&&matches(d,{...existing,previous_id:d.previous_id})
     if(existing&&!canLink&&!matches(d,existing))throw Error('Ya hay una versión distinta con el mismo identificador. No se reemplazó.')
@@ -64,7 +71,7 @@ export async function importArchive(company:string,source:Workspace,read:(f:Atta
   }
   let count=0
   for(const d of docs){
-    const owner=owners.find(o=>attachedTo(d,o))!
+    const owner=holders.find(o=>attachedTo(d,o))!
     const existing=remote.documents.find(v=>v.id===d.id)
     const retained:Attachment[]=[]
     for(const [i,f] of d.files.entries()){
@@ -81,7 +88,12 @@ export async function importArchive(company:string,source:Workspace,read:(f:Atta
     }
     await validateFiles([],retained)
     if(!existing){
-      await target.createDocument({...documentFields({...d}),owner_id:d.owner_id,owner_type:d.owner_type,
+      if(d.category_id&&!categories.has(d.category_id)){
+        const cat=source.categories?.find(c=>c.id===d.category_id)
+        if(!cat||!target.createCategory)throw Error('Revisá la categoría del documento.')
+        categories.set(cat.id,await target.createCategory(cat.name))
+      }
+      await target.createDocument({...documentFields({...d}),category_id:d.category_id?categories.get(d.category_id):null,owner_id:d.owner_id,owner_type:d.owner_type,
         owner_label:label(owner),previous_id:d.previous_id,action:d.action||'create',created_at:d.created_at,retained},d.id)
       count++
     }else if(d.previous_id&&!existing.previous_id&&target.linkLegacy){

@@ -1,7 +1,10 @@
-import { useContext, useEffect, useMemo, useState, useCallback } from 'react'
+import { useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { OfficeContext, access, local, type Access } from './utils/office'
 import { Input, SaveForm, StateContext, message, useSpace } from './controls'
 import { Directory, Profile } from './Fleet'
+import {Account,ProfileSetup,Avatar} from './Account'
+import {Help} from './Tour'
+import { Services } from './Services'
 import { Documents } from './Documents'
 import { ImportArchive } from './OfficeDocuments'
 import { currentDocs, expiry, kindOf, label, todayAR, type Workspace, type PersonOrUnit } from '../shared/domain'
@@ -88,7 +91,9 @@ export function App(){
     try {await local('logout',{});window.location.reload()}catch{window.alert('No se pudo cerrar la sesión. Revisá la conexión.')}
   }
 }
-function Shell({api,company,logout}:{api:Access;company:string;logout:()=>void}){
+export function Shell({api,company,logout}:{api:Access;company:string;logout:()=>void}){
+  const [helpMount,mount]=useState<HTMLSpanElement|null>(null)
+  const [docState,setDocState]=useState({filter:'',key:0})
   const [active,setActive]=useState('Resumen'),[menu,setMenu]=useState(false)
   const [data,setData]=useState<Workspace>(),[error,setError]=useState('')
   const [selected,setSelected]=useState<PersonOrUnit>()
@@ -101,7 +106,11 @@ function Shell({api,company,logout}:{api:Access;company:string;logout:()=>void})
     window.addEventListener('focus',onFocus)
     return ()=>window.removeEventListener('focus',onFocus)
   },[api])
-  const admin=!api.office || (api.office.role==='admin' && !data?.needsMigration)
+  const [intro,dismiss]=useState(true)
+  const scroll=useRef(0)
+  const lastList=useRef('')
+  const user=api.office?.profile
+  const admin=!api.office || (['admin','operator'].includes(api.office.role) && !data?.needsMigration)
   const refresh=useCallback(async()=>{
     try{setData(await api.load());setError('')}catch(e){
       if(api.office)setData(undefined)
@@ -117,43 +126,58 @@ function Shell({api,company,logout}:{api:Access;company:string;logout:()=>void})
   const alerts=docs.filter(d=>['Vencido','Vence hoy','Próximo a vencer','Revisar fecha'].includes(expiry(d,date)))
   const owner=selected&&data&&[...data.drivers,...data.vehicles].find(o=>o.id===selected.id && kindOf(o)===kindOf(selected))
   function navigate(page:string,entity?:PersonOrUnit){
+    if(page==='Vencimientos'||page==='Documentación'){
+      setDocState(old=>({filter:page==='Vencimientos'?'Alertas':'',key:old.key+1}))
+      page='Documentación'
+    }
     setMenu(false);setSelected(entity);setActive(page);window.scrollTo(0,0)
   }
-  const open=(o:PersonOrUnit)=>navigate('first_name' in o?'Choferes':'Flota',o)
-  return <div className="app-shell">
+  const open=(o:PersonOrUnit)=>{
+    if(!owner){scroll.current=window.scrollY;lastList.current=active}
+    navigate('first_name' in o?'Choferes':'Flota',o)
+  }
+  function back(){
+    setSelected(undefined)
+    requestAnimationFrame(()=>window.scrollTo(0,lastList.current===active?scroll.current:0))
+  }
+  return <div className={'app-shell'+(user?.large_text?' large-type':'')}>
     <aside className={'sidebar '+(menu?'sidebar-open':'')}>
       <div className="brand"><img src={logo} alt="Transporte Nexo · Soluciones logísticas"/></div>
-      <div className="workspace-switcher"><div className="company-avatar">{company[0]}</div><div className="company-copy"><strong>{company}</strong><span>{api.office?'Oficina · '+api.office.role:'Archivos de esta PC'}</span></div></div>
+      <div className="workspace-switcher">{user?<Avatar p={user}/>:<div className="company-avatar">{company[0]}</div>}<div className="company-copy"><strong>{user?.first_name||company}</strong><span>{api.office?'Oficina · '+(admin?'Administración':'Solo lectura'):'Archivos de esta PC'}</span></div></div>
       <nav className="main-nav" aria-label="Principal">
-        {navItems.map(item=><button key={item.label} disabled={['Viajes','Combustible','Mantenimiento','Reportes'].includes(item.label)}
+        {navItems.map(item=><button key={item.label} disabled={['Viajes','Combustible','Reportes'].includes(item.label)}
           className={'nav-item '+(active===item.label?'nav-item-active':'')} onClick={()=>navigate(item.label)}>
           <Icon name={item.icon}/>{item.label}
           {item.label==='Documentación'&&data&&<span className="nav-badge" title="Documentos actuales">{docs.length}</span>}
         </button>)}
       </nav>
       <button className="nav-item" onClick={()=>navigate('Configuración')}><Icon name="settings"/>Configuración</button>
+      {api.office?.shared&&<button className="nav-item" onClick={()=>{setMenu(false);void api.office?.choose(null)}}><Icon name="users"/>Cambiar de perfil</button>}
       <button className="nav-item" onClick={logout}>Cerrar sesión</button>
     </aside>
     {menu&&<button className="sidebar-overlay" aria-label="Cerrar menú" onClick={()=>setMenu(false)}/>}
     <main className="main-content">
       <header className="topbar">
-        <button className="mobile-menu" aria-label="Menú" onClick={()=>setMenu(true)}><Icon name="menu"/></button>
+        <button className="mobile-menu" aria-expanded={menu} aria-label="Menú" onClick={()=>setMenu(true)}><Icon name="menu"/></button>
         <div className="breadcrumb"><span>{company}</span><b>/</b><strong>{active}</strong></div>
-        <div className="actions"><button className="text-button" onClick={refresh}>Actualizar</button>
-          <button className="text-button" onClick={()=>navigate('Documentación')} aria-label="Ver vencimientos"><Icon name="bell"/>{data&&alerts.length}</button></div>
+        <div className="actions"><span ref={mount}/><button className="text-button" onClick={refresh}>Actualizar</button>
+          <button className="text-button" onClick={()=>navigate('Vencimientos')} aria-label={'Ver vencimientos · '+alerts.length}><Icon name="bell"/>{data&&alerts.length}</button></div>
       </header>
       <div className="page-container">
-        {data?.needsMigration&&<p className="inline-error">Oficina en modo lectura. Falta aplicar la migración de equipos y documentos en Supabase.</p>}
+        {data?.needsMigration&&<p className="inline-error">Oficina en modo lectura. Falta aplicar la última migración de la oficina en Supabase.</p>}
         {error&&<p className="inline-error" role="alert">{error} <button onClick={refresh} className="secondary-button">Reintentar</button></p>}
         {!data?!error&&<p>Cargando fichas…</p>:<StateContext.Provider value={{...api,data,admin,open,refresh}}>
-          {owner?<Profile key={owner.id} owner={owner} back={()=>navigate(active)}/>:<>
+          {api.office&&!api.office.shared&&!user?.last_name&&intro&&<ProfileSetup office={api.office} close={()=>dismiss(false)}/>}
+          <Help section={active} home={!owner&&active==='Resumen'} mount={helpMount} summary={<Summary navigate={()=>{}}/>}/>
+          {owner?<Profile key={owner.id} owner={owner} back={back}/>:<>
             <div className="page-heading"><div><p className="eyebrow">{api.office?'OFICINA':'ESTA PC'} · {admin?'ADMINISTRACIÓN':'SOLO LECTURA'}</p>
-              <h1>{active==='Resumen'?'Resumen de operación':active}</h1></div></div>
+              <h1>{active==='Resumen'?user?greeting([user.first_name,user.last_name].filter(Boolean).join(' ')):'Resumen de operación':active}</h1></div></div>
             {active==='Resumen'?<Summary navigate={navigate}/>:
-              active==='Documentación'?<Documents/>:
+              active==='Documentación'?<Documents key={docState.key} initialStatus={docState.filter}/>:
+              active==='Mantenimiento'?<Services/>:
               active==='Configuración'?<section className="panel"><h2>{company}</h2>
                 <p>{api.office?'Sesión de oficina · '+api.office.displayName:'Los documentos se guardan en esta computadora. La oficina tiene un archivo independiente.'}</p>
-                {!api.office?(!transfer&&<a href="/oficina">Ingresar a oficina</a>):<ImportArchive/>}</section>:null}
+                {!api.office?(!transfer&&<a href="/oficina">Ingresar a oficina</a>):<><Account office={api.office}/><ImportArchive/></>}</section>:null}
           </>}
           {(active==='Choferes'||active==='Flota')&&
             <Directory key={active} kind={active==='Choferes'?'driver':'vehicle'} hidden={!!owner}/>}
@@ -162,28 +186,40 @@ function Shell({api,company,logout}:{api:Access;company:string;logout:()=>void})
     </main>
   </div>
 }
+function greeting(name:string){
+  const hour=Number(new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',hour:'2-digit',hourCycle:'h23'}).format(new Date()))
+  return '¡'+(hour<12?'Buen día':hour<20?'Buenas tardes':'Buenas noches')+', '+name+'!'
+}
 function Summary({navigate}:{navigate:(page:string)=>void}){
-  const {data,open}=useSpace()
+  const {data,open,office}=useSpace()
   const docs=currentDocs(data.documents)
-  const urgent=docs.filter(d=>['Vencido','Vence hoy','Próximo a vencer','Revisar fecha'].includes(expiry(d)))
+  const today=todayAR()
+  const urgent=docs.filter(d=>['Vencido','Vence hoy','Próximo a vencer','Revisar fecha'].includes(expiry(d,today)))
     .sort((a,b)=>(a.expiry_date||'').localeCompare(b.expiry_date||''))
+  const pending=data.services?.filter(s=>s.work_pending).length||0
   return <>
+    {office?.profile.notices&&<div className="welcome line">
+      <div><b>{urgent.length?'Documentos para revisar · '+urgent.length:'Sin vencimientos pendientes'}</b>
+        <p>{pending?'Services con trabajos pendientes · '+pending:'No hay trabajos de mantenimiento pendientes registrados.'}</p></div>
+      {!!urgent.length&&<button className="secondary-button" onClick={()=>navigate('Vencimientos')}>Revisar vencimientos</button>}
+    </div>}
     <section className="metric-grid">
       {['Choferes','Flota','Documentación','Vencimientos'].map((title,i)=>
-        <button className="metric-card" key={title} onClick={()=>navigate(i===3?'Documentación':title)}>
+        <button className="metric-card" data-guide={title} key={title} onClick={()=>navigate(title)}>
           <div className={'metric-icon '+['navy','blue','green','orange'][i]}><Icon name={(['users','truck','file','bell'] as IconName[])[i]}/></div>
           <div className="metric-content"><span>{title}</span>
             <strong>{[data.drivers.length,data.vehicles.length,docs.length,urgent.length][i]}</strong>
             <small>{['Fichas','Unidades','Últimas versiones','Vencidos o a 30 días'][i]}</small></div>
         </button>)}
     </section>
+    <div className="actions summary-actions"><button data-guide="Mantenimiento" className="secondary-button" onClick={()=>navigate('Mantenimiento')}>Mantenimiento</button></div>
     <section className="panel"><div className="line"><h2>Documentos para revisar</h2><button className="text-button" onClick={()=>navigate('Documentación')}>Ver todos <Icon name="arrow"/></button></div>
-      {!urgent.length&&<p>{docs.length?'No hay vencimientos registrados en los próximos 30 días ni documentos vencidos.':'Todavía no hay documentación. Empezá por registrar un chofer o una unidad y abrí su ficha.'}</p>}
+      {!urgent.length&&<p>{docs.length?'No hay vencimientos registrados en los próximos 30 días ni documentos vencidos.':'Todavía no hay documentación. En Documentación podés consultar los archivos de la empresa, los choferes y las unidades.'}</p>}
       {urgent.slice(0,8).map(d=>{
-        const owner=(d.owner_type==='driver'?data.drivers:data.vehicles).find(o=>o.id===d.owner_id)
-        return <button key={d.id} className="setup-item" onClick={()=>owner?open(owner):navigate('Documentación')}>
-          <div className="setup-copy"><strong>{d.name}</strong><small>{owner?label(owner):'Ficha sin vincular'}</small></div>
-          <span className="tag warn">{expiry(d)}</span><Icon name="arrow"/></button>
+        const owner=d.owner_type==='company'?undefined:(d.owner_type==='driver'?data.drivers:data.vehicles).find(o=>o.id===d.owner_id)
+        return <button key={d.id} className="setup-item" onClick={()=>owner?open(owner):navigate('Vencimientos')}>
+          <div className="setup-copy"><strong>{d.name}</strong><small>{owner?label(owner):d.owner_type==='company'&&data.company?label(data.company):'Ficha sin vincular'}</small></div>
+          <span className={'tag '+(expiry(d,today)==='Vencido'?'danger':'warn')}>{expiry(d,today)}</span><Icon name="arrow"/></button>
       })}
     </section>
   </>

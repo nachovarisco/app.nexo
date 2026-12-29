@@ -50,3 +50,22 @@ Estas ideas no deben implementarse automáticamente. Cada una requiere alcance, 
 ## Dos equipos · 21 de diciembre de 2026
 
 - En la siguiente apertura del servidor local verificar la actualización automática del esquema SQLite. La migración se probó en una base aislada y el reinicio de la instancia local fue bloqueado por la política automática. Verificar el carrusel en un celular físico.
+
+## 28 de diciembre de 2026 · Services, asignaciones, documentos y Excel
+
+- Verificar en teléfono físico la primera carga de service y la descarga y apertura de plantillas de Excel. Revisar el primer uso real de los botones de baja con la sesión administradora.
+- Definir plazos de conservación, recuperación y purga de originales retirados junto con la política de copias de seguridad. La oficina dispone de papelera desde la migración 009. Queda evaluar una recuperación equivalente en la instalación local.
+- Los planes preventivos, costos y alertas automáticas por fecha o kilometraje permanecen fuera de este registro básico.
+
+## 28 de diciembre de 2026 · Documentos de empresa, tarjeta y ayuda
+
+- Seguir la [auditoría priorizada](AUDITORIA_UX.md). Validar los avisos de descarte y la recuperación de versiones en un teléfono físico.
+- Validar con perfiles de prueba y teléfono físico la selección de fotos, la apertura de documentación empresarial, la continuidad del recorrido entre equipos, el foco y el zoom. Observar al personal administrativo completar las tareas propuestas.
+- Medir la carga inicial y las lecturas de la oficina al volver a la pestaña. Evaluar la carga diferida de tareas poco frecuentes y conservar la validación de archivos publicados.
+
+## 28 de diciembre de 2026 · Equipo
+
+- Resolver el uso empresarial del alojamiento antes de habilitar la operación habitual. El plan Hobby de Vercel está limitado al uso personal no comercial. No se autorizaron gastos.
+- Validar creación y rotación de la contraseña común por el titular y recuperación del acceso privado. Evaluar limitación de frecuencia del directorio y de activación. Probar reintentos si Auth crea el usuario pero falla el vínculo.
+- Revisar los casos del informe privado con sus originales. Definir destino cifrado para el respaldo y plazos de conservación. No incluir adjuntos personales en el control de versiones.
+- Evaluar recordatorios programados solo si se definen canal, destinatarios y autorización. Actualmente se muestran avisos en la aplicación. Revisar carga diferida del paquete principal y la experiencia con letra ampliada.

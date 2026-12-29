@@ -4,7 +4,7 @@ const localOnly = import.meta.env.VITE_NEXO_TRANSFER === '1'
 const url = localOnly ? '' : import.meta.env.VITE_SUPABASE_URL
 const key = localOnly ? '' : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 export const supabase = url && key ? createClient(url, key, {
-  auth: {storage:typeof window==='undefined'?undefined:window.sessionStorage,detectSessionInUrl:false}
+  auth: {storage:typeof window==='undefined'?undefined:window.sessionStorage,detectSessionInUrl:typeof window!=='undefined' && /[#&]type=recovery(?:&|$)/.test(window.location.hash)}
 }) : null
 
 export async function verifyCloudConnection() {

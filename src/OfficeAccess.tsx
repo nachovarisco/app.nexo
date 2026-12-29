@@ -1,83 +1,123 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import type { User } from '@supabase/supabase-js'
-import { supabase } from './utils/supabase'
-import { App } from './App'
+import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react'
+import {supabase} from './utils/supabase'
+import {App} from './App'
 import logo from './nexo-logo.png?inline'
-import { OfficeContext } from './utils/office'
+import {OfficeContext,type Person} from './utils/office'
+import {Avatar,Password} from './Account'
 
-type Membership = {company_id:string; role: string; companies: {name: string} | null}
+type Choice=Pick<Person,'id'|'first_name'|'last_name'|'avatar'|'handle'>
+type Membership={company_id:string;name:string;role:string;profile:Person|null;shared:boolean;choices:Choice[]|null}
 
-export function OfficeAccess() {
-  const [user, setUser] = useState<User | null>(null)
-  const [ready, setReady] = useState(false)
-  const [access, setAccess] = useState<{userId:string; rows:Membership[]} | null>(null)
-  const memberships=access?.userId===user?.id ? access?.rows??null : null
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (!supabase) return
-    const {data} = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-      setReady(true)
+export function OfficeAccess(){
+  const [user,setUser]=useState<string>(),[ready,setReady]=useState(false)
+  const [access,setRows]=useState<{uid:string;rows:Membership[]}>(),[chosen,setChosen]=useState('')
+  const [error,setError]=useState(''),[recovery,setRecovery]=useState(false),[busy,wait]=useState(false)
+  const generation=useRef(0)
+  useEffect(()=>{
+    const auth=supabase?.auth.onAuthStateChange((event,session)=>{
+      if(event==='PASSWORD_RECOVERY')setRecovery(true)
+      if(!session){generation.current++;setRows(undefined);setRecovery(false);setChosen('');setError('')}
+      setUser(session?.user.id);setReady(true)
     })
-    return () => data.subscription.unsubscribe()
-  }, [])
-
-  useEffect(() => {
-    let current = true
-    setAccess(null)
-    if (user && supabase) {
-      supabase.from('memberships').select('company_id, role, companies(name)').eq('user_id', user.id)
-        .returns<Membership[]>().then(({data, error}) => {
-          if (!current) return
-          if (error) setError('No se pudo consultar el acceso a la empresa.')
-          else setAccess({userId:user.id,rows:data})
-        })
-    }
-    return () => { current = false }
-  }, [user?.id])
-
-  async function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!supabase) return
-    const values = new FormData(event.currentTarget)
-    setBusy(true); setError('')
-    try {
-      const {error} = await supabase.auth.signInWithPassword({
-        email: String(values.get('email')).trim(), password: String(values.get('password')),
-      })
-      if (error) setError('No se pudo iniciar sesión. Revisá el correo y la contraseña.')
-    } catch { setError('No se pudo conectar con Supabase.') }
-    finally { setBusy(false) }
-  }
-
-  const [chosen,setChosen] = useState('')
-  const member = memberships?.find(m=>m.company_id===chosen) ?? memberships?.[0]
-  if (user && member && memberships) return <>
-    {memberships.length>1 && <label>Empresa <select value={member.company_id} onChange={e=>setChosen(e.target.value)}>{memberships.map(m=><option key={m.company_id} value={m.company_id}>{m.companies?.name}</option>)}</select></label>}
-    <OfficeContext.Provider value={{company:member.company_id,name:member.companies?.name || 'Empresa',userId:user.id,displayName:user.user_metadata?.display_name || user.email?.split('@')[0] || 'Usuario',role:member.role,logout:async()=>{const result=await supabase!.auth.signOut({scope:'local'});if(result.error)setError('No se pudo cerrar la sesión.')}}}>
-      <App key={user.id + member.company_id}/>
-    </OfficeContext.Provider>{error && <p role="alert">{error}</p>}</>
+    return ()=>auth?.data.subscription.unsubscribe()
+  },[])
+  const sync=useCallback(async()=>{
+    if(!user)return
+    const version=++generation.current
+    const {data,error}=await supabase!.rpc('nexo_workspaces')
+    if(version!==generation.current)return
+    if(error){setError('No pudimos actualizar tu acceso. Revisá la conexión.');return}
+    const next={uid:user,rows:data as Membership[]}
+    setRows(old=>JSON.stringify(old)===JSON.stringify(next)?old:next)
+    setError('')
+  },[user])
+  useEffect(()=>{
+    if(!user)return
+    void sync()
+    const timer=setInterval(sync,60000)
+    window.addEventListener('focus',sync)
+    return ()=>{generation.current++;clearInterval(timer);window.removeEventListener('focus',sync)}
+  },[sync,user])
+  const memberships=access?.uid===user?access?.rows:undefined
+  const member=memberships?.find(m=>m.company_id===chosen)??memberships?.[0]
+  const logout=useCallback(async()=>{
+    const result=await supabase!.auth.signOut({scope:'local'})
+    if(result.error)setError('No se pudo cerrar la sesión.')
+  },[])
+  const choose=useCallback(async(person:string|null)=>{
+    if(!member?.shared)return
+    wait(true)
+    try{
+      const {error}=await supabase!.rpc('nexo_choose',{org:member.company_id,person})
+      if(error)throw error
+      await sync()
+    }catch{setError('No pudimos cambiar de perfil. Revisá la conexión y volvé a intentarlo.')}
+    finally{wait(false)}
+  },[member,sync])
+  const office=useMemo(()=>member?.profile&&user?{company:member.company_id,name:member.name||'Empresa',
+    userId:user,displayName:member.profile.first_name,role:member.role,profile:member.profile,shared:member.shared,choose,sync,logout}:null,[member,user,sync,logout,choose])
+  const companies=memberships&&memberships.length>1&&<label>Empresa<select value={member?.company_id} onChange={e=>setChosen(e.target.value)}>
+    {memberships.map(m=><option key={m.company_id} value={m.company_id}>{m.name}</option>)}</select></label>
+  if(office&&!recovery)return <>
+    {companies}
+    {error&&<p role="alert">{error}</p>}
+    <OfficeContext.Provider value={office}><App key={office.userId+office.company+office.profile.id}/></OfficeContext.Provider>
+  </>
   return <section className="panel access">
     <img className="login-mark" src={logo} alt="Transporte Nexo · Soluciones logísticas"/>
     <span className="panel-kicker">GESTIÓN NEXO · OFICINA</span>
-    <h1>{user?'Acceso a la empresa':'Iniciar sesión'}</h1>
-    {!supabase ? <p>Falta configurar Supabase.</p> : !ready ? <p>Consultando sesión…</p> : user ? <>
-      <p>Hola, {user.user_metadata?.display_name || user.email?.split('@')[0] || 'usuario'}.</p>
-      {memberships === null ? !error && <p>Consultando empresa…</p> : memberships.length === 0
-        ? <p>Tu cuenta todavía no tiene una empresa asociada.</p>
-        : memberships.map((m,i) => <p key={i}>{m.companies?.name} · {m.role === 'admin' ? 'Administrador' : m.role}</p>)}
-      <button className="secondary-button" onClick={async () => {
-        const result = await supabase!.auth.signOut({scope:'local'})
-        setError(result.error ? 'No se pudo cerrar la sesión.' : '')
-      }}>Cerrar sesión</button>
-    </> : <form className="fields" onSubmit={login}>
-      <p>Ingresá con tu cuenta autorizada para consultar la flota y su documentación.</p>
-      <label>Correo electrónico<input name="email" type="email" autoComplete="username" required /></label>
-      <label>Contraseña de Nexo<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button className="primary-button" disabled={busy}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
-    </form>}
-    {error && <p role="alert">{error}</p>}
+    {!supabase?<p>Falta configurar Supabase.</p>:!ready?<p>Consultando sesión…</p>:user?<>{companies}{recovery?
+      <Password done={()=>setRecovery(false)}/>:member?.shared?
+        <Picker people={member.choices||[]} busy={busy} choose={choose}/>:
+        <p>{memberships?'Este acceso no está habilitado. Consultá al administrador.':'Consultando empresa…'}</p>}
+      <button className="secondary-button" disabled={busy} onClick={logout}>Cerrar sesión</button></>:<Login/>}
+    {error&&<p role="alert">{error} <button onClick={sync}>Reintentar</button></p>}
   </section>
+}
+
+export function Picker({people,busy,choose}:{people:Choice[];busy:boolean;choose:(id:string)=>void}){
+  return <><h1>¿Quién sos?</h1><p>{people.length?'Tocá tu nombre para entrar.':'No hay perfiles habilitados. Consultá al administrador.'}</p>
+    <div className="team-picker">
+      {people.map(p=><button key={p.id} type="button" disabled={busy} onClick={()=>choose(p.id)}>
+        <Avatar p={p}/><strong>{p.first_name} {p.last_name}</strong><span aria-hidden>›</span>
+      </button>)}
+    </div>
+    {busy&&<p role="status">Abriendo tu resumen…</p>}</>
+}
+
+export function Login(){
+  const [personal,toggle]=useState(false),[reset,recover]=useState(false),[busy,wait]=useState(false),[error,say]=useState('')
+  async function login(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(busy)return
+    const form=new FormData(event.currentTarget)
+    const mail=String(form.get('email')).trim(),password=String(form.get('password'))
+    wait(true);say('')
+    try{
+      if(personal&&reset){
+        const {error}=await supabase!.auth.resetPasswordForEmail(mail,{redirectTo:location.origin+'/oficina'})
+        say(error?'No se pudo solicitar la recuperación. Intentá más tarde.':'Si la cuenta está habilitada para recibir correos, revisá tu bandeja.')
+        return
+      }
+      let email=mail
+      if(!personal){
+        const {data,error}=await supabase!.rpc('nexo_login_options',{mail})
+        if(error)return say('No pudimos conectar con la oficina. Intentá de nuevo.')
+        if(data?.length!==1||data[0].alias!=='oficina')return say('Revisá el correo institucional. Si usás tu correo personal, elegí Acceso privado.')
+        email=data[0].identifier+'@perfiles.invalid'
+      }
+      const {error}=await supabase!.auth.signInWithPassword({email,password})
+      if(error)say(personal?'Revisá tu correo personal y contraseña.':'Revisá el correo y la contraseña de la oficina. El administrador configura la clave común desde su acceso privado.')
+    }catch{say('Revisá tu conexión y volvé a intentarlo.')}
+    finally{wait(false)}
+  }
+  return <><h1>{personal?'Acceso privado':'Ingresar a la oficina'}</h1>
+    <form className="fields" onSubmit={login} key={String(personal)}>
+      <label>{personal?'Correo personal':'Correo institucional'}<input name="email" type="email" autoComplete="username" required/></label>
+      {!reset&&<label>{personal?'Contraseña personal':'Contraseña de la oficina'}<input name="password" type="password" required autoComplete="current-password"/></label>}
+      {error&&<p role="alert">{error}</p>}
+      <button className="primary-button" disabled={busy}>{busy?'Un momento…':reset?'Solicitar correo':'Ingresar'}</button>
+      {personal&&<button type="button" className="text-button" disabled={busy} onClick={()=>{recover(!reset);say('')}}>{reset?'Volver al ingreso':'Olvidé mi contraseña'}</button>}
+      <button type="button" className="secondary-button" disabled={busy} onClick={()=>{toggle(!personal);recover(false);say('')}}>{personal?'Usar correo institucional':'Acceso privado'}</button>
+    </form></>
 }

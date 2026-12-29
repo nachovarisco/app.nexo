@@ -39,10 +39,11 @@ input:not([type=checkbox],[type=range]),select,textarea,.directory-group,.fleet-
 .directory-group h2 { background:#fbfcfa }
 .directory-group h2:before { content:''; width:4px; height:17px; border-radius:2px; background:#ce503f }
 .directory-item small,.info dt,.metric-content small,.metric-content span,.setup-copy small,.fields label,p { color:#5a6b60 }
-.directory-item .directory-pending { color:#92530b }
 .directory-arrow { color:#6a846a }
 .card-studio { display:grid; grid-template-columns:minmax(0,1.16fr) minmax(0,1fr); align-items:start; gap:24px }
-.card-sheet { padding:12px; background:#e6ede2; border-radius:15px; display:grid; justify-items:center; position:sticky; top:0; max-height:73dvh; overflow:auto }
+.card-sheet { padding:12px; background:#e6ede2; border-radius:15px; display:grid; justify-items:center; position:sticky; top:0; height:70svh; min-width:0; overflow:auto; scrollbar-gutter:stable; overscroll-behavior:contain; align-content:start }
+.card-sheet p { padding:24px 8px }
+dialog:has(.card-studio) { overflow-anchor:none; overscroll-behavior:contain; scrollbar-gutter:stable }
 .card-sheet img { display:block; width:100%; height:auto; border-radius:9px; box-shadow:0 3px 10px #1e382514 }
 .card-tools { min-width:0 }
 .card-tools p { margin:0 0 14px }
@@ -51,13 +52,16 @@ input:not([type=checkbox],[type=range]),select,textarea,.directory-group,.fleet-
 .card-tools summary { padding:10px 0; font-size:14px; color:var(--navy) }
 .card-tools details[open]>summary { margin-bottom:0 }
 .card-tools .check { font-weight:500; color:#415846 }
-.card-tools [role=status] { color:#38562f; font-weight:600 }
+.card-tools [role=status] { min-height:24px; color:#38562f; font-weight:600 }
 .card-buttons { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 8px }
 .card-buttons button { flex:1 1 130px; min-height:44px; padding-inline:9px; text-align:center }
 @media(max-width:760px) {
   .card-studio { grid-template-columns:1fr; gap:14px }
-  .card-sheet { position:static; padding:6px; max-height:none }
+  .card-sheet { position:static; padding:6px; height:36svh }
   .card-sheet img { max-width:410px }
   .card-tools p { font-size:13px }
   .card-buttons button { flex-basis:108px }
 }
+
+.card-sheet[aria-busy=true] img { opacity:.3; filter:blur(6px); pointer-events:none }
+.card-sheet img { align-self:start }
